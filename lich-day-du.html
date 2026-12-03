@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Lịch đầy đủ — bàn học</title>
+<link href="https://fonts.googleapis.com/css?family=Be+Vietnam+Pro:500,600,700,800&display=swap" rel="stylesheet">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; }
+  body { font-family:"Be Vietnam Pro",-apple-system,"Helvetica Neue",Arial,sans-serif; font-weight:500;
+         overflow:hidden; display:flex; height:100%; background:#000; }
+  #left { width:230px; flex:none; color:#3D2C00; padding:13px 18px;
+          background:linear-gradient(160deg,#FFD23E,#FFB52E);
+          display:flex; flex-direction:column; text-align:center; align-items:center; }
+  #divider { width:78%; }
+  #month { font-size:21px; font-weight:700; }
+  #day { font-family:"Be Vietnam Pro",sans-serif; font-weight:800; font-size:112px; line-height:1.02; }
+  #dow { font-size:31px; font-weight:800; }
+  #divider { height:2px; background:rgba(61,44,0,.35); margin:7px 0; border-radius:2px; }
+  #lunarLab { font-size:16px; font-weight:600; }
+  #lunar { font-size:33px; font-weight:800; line-height:1.15; }
+  #canchi { font-size:19px; font-weight:700; }
+  #right { flex:1; min-width:0; background:#FAFAF5; color:#1c1c1e; padding:10px 16px;
+           display:flex; flex-direction:column; text-align:center; }
+  #time { font-family:"Be Vietnam Pro",sans-serif; font-weight:800; font-size:79px; line-height:1.05; }
+  #time .colon { color:#F08A1D; animation:blink 1s infinite; }
+  @keyframes blink { 0%,55% { opacity:1; } 56%,100% { opacity:.25; } }
+  #wrow { display:flex; align-items:center; justify-content:center; margin-top:1px; }
+  #wicon { font-size:38px; margin-right:9px; }
+  #temp { font-size:36px; font-weight:800; }
+  #hum { font-size:19px; font-weight:600; color:#6b6b70; margin-left:10px; }
+  #wdesc { font-size:19px; font-weight:600; color:#6b6b70; margin-top:1px; }
+  #chips { display:flex; margin-top:9px; }
+  .chip { flex:1; background:#FBF0DA; border-radius:12px; padding:6px 12px; }
+  .chip + .chip { margin-left:10px; }
+  .chip .lab { font-size:15px; font-weight:700; color:#8a6d2f; text-align:center; }
+  .chip .val { font-size:24px; font-weight:800; line-height:1.2; text-align:center; }
+  #pillrow { display:flex; margin-top:9px; align-items:stretch; }
+  #pill { flex:1; min-width:0; background:#F08A1D; color:#fff; border-radius:12px;
+          text-align:center; font-size:19px; font-weight:800; padding:7px 6px;
+          white-space:nowrap; overflow:hidden; line-height:32px; cursor:pointer; }
+  #nextBtn { width:44px; flex:none; margin-left:9px; border:none; border-radius:12px;
+          background:#6b6b70; color:#fff; font-size:19px; line-height:46px; text-align:center; }
+  #musicBtn { width:48px; flex:none; margin-left:9px; border:none; border-radius:12px;
+          background:#3D2C00; color:#fff; font-size:23px; line-height:46px; text-align:center; }
+  #musicBtn.playing { background:#2E9E4F; animation:mpulse 1.6s infinite; }
+  @keyframes mpulse { 0%,100% { opacity:1; } 50% { opacity:.65; } }
+</style>
+</head>
+<body>
+  <div id="left">
+    <div id="month">Tháng —</div>
+    <div id="day">--</div>
+    <div id="dow">—</div>
+    <div id="divider"></div>
+    <div id="lunarLab">Âm lịch</div>
+    <div id="lunar">—</div>
+    <div id="canchi">—</div>
+  </div>
+  <div id="right">
+    <div id="time">--<span class="colon">:</span>--</div>
+    <div id="wrow"><span id="wicon">⏳</span><span id="temp">--°C</span><span id="hum">Ẩm --%</span></div>
+    <div id="wdesc">Đang tải thời tiết…</div>
+    <div id="chips">
+      <div class="chip"><div class="lab">Mưa sắp tới</div><div class="val" id="rain">--%</div></div>
+      <div class="chip"><div class="lab">Không khí</div><div class="val" id="aqi">AQI --</div></div>
+    </div>
+    <div id="pillrow"><div id="pill">…</div><button id="nextBtn">⏭</button><button id="musicBtn">🎵</button></div>
+  <audio id="music" preload="none" playsinline></audio>
+  </div>
+<script>
+var PI = Math.PI;
+function jdFromDate(dd, mm, yy) {
+  var a = Math.floor((14 - mm) / 12), y = yy + 4800 - a, m = mm + 12 * a - 3;
+  var jd = dd + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045;
+  if (jd < 2299161) jd = dd + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) - 32083;
+  return jd;
+}
+function getNewMoonDay(k, tz) {
+  var T = k / 1236.85, T2 = T * T, T3 = T2 * T, dr = PI / 180;
+  var Jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3 + 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+  var M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+  var Mpr = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+  var F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+  var C1 = (0.1734 - 0.000393 * T) * Math.sin(M * dr) + 0.0021 * Math.sin(2 * dr * M) - 0.4068 * Math.sin(Mpr * dr) + 0.0161 * Math.sin(2 * dr * Mpr) - 0.0004 * Math.sin(3 * dr * Mpr) + 0.0104 * Math.sin(2 * dr * F) - 0.0051 * Math.sin(dr * (M + Mpr)) - 0.0074 * Math.sin(dr * (M - Mpr)) + 0.0004 * Math.sin(dr * (2 * F + M)) - 0.0004 * Math.sin(dr * (2 * F - M)) - 0.0006 * Math.sin(dr * (2 * F + Mpr)) + 0.0010 * Math.sin(dr * (2 * F - Mpr)) + 0.0005 * Math.sin(dr * (2 * Mpr + M));
+  var dt = (T < -11) ? 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3 : -0.000278 + 0.000265 * T + 0.000262 * T2;
+  return Math.floor(Jd1 + C1 - dt + 0.5 + tz / 24);
+}
+function getSunLongitude(jdn, tz) {
+  var T = (jdn - 2451545.5 - tz / 24) / 36525, T2 = T * T, dr = PI / 180;
+  var M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+  var L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+  var DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M) + (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M);
+  var L = (L0 + DL) * dr; L = L - PI * 2 * Math.floor(L / (PI * 2));
+  return Math.floor(L / PI * 6);
+}
+function getLunarMonth11(yy, tz) {
+  var k = Math.floor((jdFromDate(31, 12, yy) - 2415021) / 29.530588853);
+  var nm = getNewMoonDay(k, tz), sunLong = getSunLongitude(nm, tz);
+  if (sunLong >= 9) nm = getNewMoonDay(k - 1, tz);
+  return nm;
+}
+function getLeapMonthOffset(a11, tz) {
+  var k = Math.floor((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+  var last = 0, i = 1, arc = getSunLongitude(getNewMoonDay(k + i, tz), tz);
+  do { last = arc; i++; arc = getSunLongitude(getNewMoonDay(k + i, tz), tz); } while (arc != last && i < 14);
+  return i - 1;
+}
+function convertSolar2Lunar(dd, mm, yy, tz) {
+  var dayNumber = jdFromDate(dd, mm, yy), k = Math.floor((dayNumber - 2415021.076998695) / 29.530588853);
+  var monthStart = getNewMoonDay(k + 1, tz);
+  if (monthStart > dayNumber) monthStart = getNewMoonDay(k, tz);
+  var a11 = getLunarMonth11(yy, tz), b11 = a11, lunarYear, lunarMonth, lunarDay = dayNumber - monthStart + 1, diff, leap, lunarLeap;
+  if (a11 >= monthStart) { lunarYear = yy; a11 = getLunarMonth11(yy - 1, tz); }
+  else { lunarYear = yy + 1; b11 = getLunarMonth11(yy + 1, tz); }
+  diff = Math.floor((monthStart - a11) / 29); lunarLeap = 0; lunarMonth = diff + 11;
+  if (b11 - a11 > 365) {
+    leap = getLeapMonthOffset(a11, tz);
+    if (diff >= leap) { lunarMonth = diff + 10; if (diff == leap) lunarLeap = 1; }
+  }
+  if (lunarMonth > 12) lunarMonth -= 12;
+  if (lunarMonth >= 11 && diff < 4) lunarYear -= 1;
+  return [lunarDay, lunarMonth, lunarYear, lunarLeap];
+}
+/* ===== Can Chi ===== */
+var CAN = ["Giáp","Ất","Bính","Đinh","Mậu","Kỷ","Canh","Tân","Nhâm","Quý"];
+var CHI = ["Tý","Sửu","Dần","Mão","Thìn","Tỵ","Ngọ","Mùi","Thân","Dậu","Tuất","Hợi"];
+function canChiYear(y) { return CAN[(y + 6) % 10] + " " + CHI[(y + 8) % 12]; }
+function canChiMonth(lunarYear, lunarMonth) {
+  var yStem = (lunarYear + 6) % 10;
+  var danStem = (yStem * 2 + 2) % 10;
+  var stem = (danStem + lunarMonth - 1) % 10;
+  var branch = (2 + lunarMonth - 1) % 12;
+  return CAN[stem] + " " + CHI[branch];
+}
+
+var QUOTES = ["Học hôm nay, gặt hái ngày mai", "Tri thức là chìa khóa mở cửa tương lai", "Không có đường tắt nào đến thành công", "Mỗi ngày học một chút, một năm giỏi rất nhiều", "Tương lai thuộc về người chịu học hôm nay", "Học không phải để hơn ai, mà để hơn chính mình hôm qua", "Ước mơ không tự thành hiện thực, phải học mới thành", "Cố gắng hôm nay, tự hào ngày mai", "Đọc thêm một trang sách, mở rộng thêm một chân trời", "Người giỏi không phải bẩm sinh, họ chỉ chăm chỉ hơn", "Thất bại chỉ là một bài học chưa thuộc bài", "Đừng sợ đi chậm, chỉ sợ đứng yên", "Kỷ luật hôm nay, tự do ngày mai", "Học hành là khoản đầu tư có lãi nhất đời người", "Muốn đi thật xa, phải học vững từ hôm nay", "Điểm số không định nghĩa con người, thái độ học mới định nghĩa tương lai", "Mỗi bài toán khó là một bậc thang đi lên", "Hôm nay lười một giờ, ngày mai vất vả gấp đôi", "Sách là người bạn không bao giờ phản bội", "Học để hiểu đời, học để đổi đời", "Thành công mỉm cười với người dậy sớm và chăm chỉ", "Chữ hôm nay học, cơm ngày mai ăn", "Không thầy đố mày làm nên — hãy trân trọng thầy cô", "Hỏi một câu chỉ dốt một lúc, không hỏi dốt cả đời", "Học thầy, học bạn, học cả từ sai lầm", "Việc học như chèo thuyền ngược nước, không tiến ắt lùi", "Có công mài sắt, có ngày nên kim", "Kiến tha lâu cũng đầy tổ — học đều mỗi ngày là thắng", "Chậm mà chắc còn hơn nhanh mà hỏng", "Học một biết mười, suy nghĩ sâu mới giỏi", "Muốn biết phải hỏi, muốn giỏi phải học", "Đầu tư vào tri thức luôn sinh lời cao nhất", "Giáo dục là vũ khí mạnh nhất để thay đổi thế giới", "Người ta có thể lấy đi mọi thứ, trừ tri thức trong đầu bạn", "Học vấn là tài sản không ai cướp được", "Một giờ học chăm chỉ bằng một ngày mơ ước suông", "Đừng đợi có hứng mới học, học rồi hứng sẽ đến", "Việc khó nhất là bắt đầu — cứ mở sách ra trước đã", "Hôm nay đọc sách, ngày mai viết nên tương lai", "Tiếng Anh hôm nay, cánh cửa thế giới ngày mai", "Ngoại ngữ là chiếc vé đi khắp năm châu", "Toán học rèn cái đầu lạnh và trái tim nóng", "Văn học nuôi tâm hồn, khoa học mở trí tuệ", "Mỗi môn học là một mảnh ghép của tương lai", "Đừng học vẹt, hãy học để hiểu", "Hiểu một điều sâu hơn thuộc mười điều nông", "Sai thì sửa, ngã thì đứng dậy học tiếp", "Người thành công từng là học trò chăm chỉ", "Ước mơ lớn bắt đầu từ bài học nhỏ hôm nay", "Hãy học như thể ngày mai là ngày thi — mỗi ngày", "Thời gian học là thời gian không bao giờ phí", "Bạn bè tốt là bạn bè rủ nhau cùng tiến bộ", "Chơi có giờ, học có lúc — cân bằng là giỏi nhất", "Điện thoại để sau, sách vở để trước", "Một năm sau bạn sẽ ước mình bắt đầu từ hôm nay", "Đừng so mình với bạn, hãy so mình với hôm qua", "Giỏi giang là kết quả của ngàn giờ âm thầm cố gắng", "Tài năng không bằng cần cù", "Thông minh là món quà, chăm chỉ là lựa chọn", "Chọn chăm chỉ hôm nay, chọn tương lai sáng ngày mai", "Cha mẹ cho hình hài, thầy cô cho tri thức, bản thân cho tương lai", "Công cha nghĩa mẹ ơn thầy — học giỏi là cách đền đáp đẹp nhất", "Học cho mình trước hết, rồi mới cho gia đình tự hào", "Con đường học vấn không trải hoa hồng, nhưng đích đến rất đẹp", "Mỗi trang vở sạch đẹp là một ngày nghiêm túc với tương lai", "Viết chữ nắn nót, làm người cẩn thận", "Nét chữ là nết người", "Học ăn học nói, học gói học mở", "Lễ phép và chăm học — hai thứ khiến ai cũng quý", "Người học trò tốt hôm nay là công dân tốt ngày mai", "Đất nước cần người tài, gia đình cần người chăm", "Hãy để tương lai cảm ơn bạn của ngày hôm nay", "Ba mươi phút tập trung hơn ba giờ ngồi mơ màng", "Ngủ đủ, ăn đủ, học mới vào đầu", "Đôi mắt quý như vàng — học xong nhớ cho mắt nghỉ ngơi", "Nhìn xa 6 mét sau mỗi 20 phút đọc sách, mắt sẽ cảm ơn bạn", "Thể dục khỏe người, đọc sách khỏe trí", "Một cơ thể khỏe là nền của một cái đầu sáng", "Ngày mới, cơ hội mới để học thêm điều hay", "Hôm nay là ngày trẻ nhất của phần đời còn lại — học ngay thôi", "Đừng để ngày mai phải nói hai chữ giá như", "Cơ hội chỉ đến với người đã chuẩn bị", "Chuẩn bị bài hôm nay, tự tin ngày mai", "Tự tin đến từ việc đã học bài đàng hoàng", "Thi cử chỉ đáng sợ khi mình chưa ôn", "Ôn đều mỗi ngày, thi đến nhẹ như chơi", "Mục tiêu nhỏ mỗi ngày, thành tích lớn cuối năm", "Viết mục tiêu ra giấy, dán lên bàn học, nhìn mỗi ngày", "Ước mơ không có deadline chỉ là mơ mộng", "Hãy biến ước mơ thành kế hoạch, kế hoạch thành việc hôm nay", "Tương lai của bạn được quyết định bởi việc bạn làm hôm nay"];
+var DOW = ["Chủ Nhật","Thứ Hai","Thứ Ba","Thứ Tư","Thứ Năm","Thứ Sáu","Thứ Bảy"];
+var LAT = 10.9354, LON = 108.1112;
+function pad(n) { return (n < 10 ? "0" : "") + n; }
+/* ===== Tet countdown: scan forward for lunar 1/1 ===== */
+function daysToTet(now) {
+  for (var i = 0; i < 380; i++) {
+    var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    var l = convertSolar2Lunar(d.getDate(), d.getMonth() + 1, d.getFullYear(), 7);
+    if (l[0] === 1 && l[1] === 1 && !l[3]) return i;
+  }
+  return -1;
+}
+/* ===== Weather ===== */
+var WMO = {0:["☀️","Trời quang"],1:["🌤️","Ít mây"],2:["⛅","Mây rải rác"],3:["☁️","Nhiều mây"],
+45:["🌫️","Sương mù"],48:["🌫️","Sương mù"],51:["🌦️","Mưa phùn"],53:["🌦️","Mưa phùn"],55:["🌦️","Mưa phùn"],
+56:["🌧️","Mưa lạnh"],57:["🌧️","Mưa lạnh"],61:["🌧️","Mưa nhỏ"],63:["🌧️","Mưa vừa"],65:["🌧️","Mưa to"],
+66:["🌧️","Mưa lạnh"],67:["🌧️","Mưa lạnh"],71:["🌨️","Tuyết"],73:["🌨️","Tuyết"],75:["🌨️","Tuyết"],77:["🌨️","Tuyết"],
+80:["🌦️","Mưa rào"],81:["🌦️","Mưa rào"],82:["🌦️","Mưa rào to"],85:["🌨️","Tuyết"],86:["🌨️","Tuyết"],
+95:["⛈️","Có dông"],96:["⛈️","Dông + mưa đá"],99:["⛈️","Dông + mưa đá"]};
+var W = null; /* {temp,hum,code,rain,aqi} */
+function aqiColor(a) { return a <= 50 ? "#2E9E4F" : a <= 100 ? "#C79A00" : a <= 150 ? "#F08A1D" : "#D93025"; }
+function applyWeather(w) {
+  W = w;
+  var info = WMO[w.code] || ["🌡️","—"];
+  document.getElementById("wicon").innerHTML = info[0];
+  document.getElementById("temp").innerHTML = Math.round(w.temp) + "°C";
+  document.getElementById("hum").innerHTML = "Ẩm " + Math.round(w.hum) + "%";
+  document.getElementById("wdesc").innerHTML = info[1] + " · Phan Thiết";
+  document.getElementById("rain").innerHTML = (w.rain == null ? "--" : Math.round(w.rain)) + "%";
+  var aq = document.getElementById("aqi");
+  if (w.aqi == null) { aq.innerHTML = "AQI --"; }
+  else { aq.innerHTML = 'AQI <span style="color:' + aqiColor(w.aqi) + '">' + Math.round(w.aqi) + "</span>"; }
+}
+function fetchWeather() {
+  var x = new XMLHttpRequest();
+  x.open("GET", "https://api.open-meteo.com/v1/forecast?latitude=" + LAT + "&longitude=" + LON +
+    "&current=temperature_2m,relative_humidity_2m,weather_code&hourly=precipitation_probability&forecast_days=1&timezone=Asia%2FHo_Chi_Minh", true);
+  x.onreadystatechange = function() {
+    if (x.readyState !== 4 || x.status !== 200) return;
+    try {
+      var j = JSON.parse(x.responseText), c = j.current;
+      var rain = null, hr = new Date().getHours();
+      if (j.hourly && j.hourly.precipitation_probability) {
+        rain = 0;
+        for (var i = hr; i < Math.min(hr + 6, 24); i++) {
+          var p = j.hourly.precipitation_probability[i];
+          if (p != null && p > rain) rain = p;
+        }
+      }
+      var prev = W || {};
+      applyWeather({ temp: c.temperature_2m, hum: c.relative_humidity_2m, code: c.weather_code,
+                     rain: rain, aqi: (prev.aqi != null ? prev.aqi : null) });
+    } catch (e) {}
+  };
+  x.send();
+  var x2 = new XMLHttpRequest();
+  x2.open("GET", "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + LAT + "&longitude=" + LON + "&current=us_aqi", true);
+  x2.onreadystatechange = function() {
+    if (x2.readyState !== 4 || x2.status !== 200) return;
+    try {
+      var j2 = JSON.parse(x2.responseText);
+      var a = j2.current ? j2.current.us_aqi : null;
+      if (W && a != null) { var w2 = { temp: W.temp, hum: W.hum, code: W.code, rain: W.rain, aqi: a }; applyWeather(w2); }
+    } catch (e) {}
+  };
+  x2.send();
+}
+/* ===== Rotating pill: 3 roles — quote / now playing / Tet countdown ===== */
+var pillIdx = 0, tetDays = -2, quoteToday = "";
+function pillMsgs() {
+  var msgs = [];
+  if (quoteToday) msgs.push("“" + quoteToday + "”");
+  if (typeof musicStarted !== "undefined" && musicStarted) {
+    msgs.push(nowText());
+  } else {
+    msgs.push("🎵 Bấm 🎵 để nghe nhạc — chạm dòng này để đổi Radio ⇄ Playlist");
+  }
+  if (tetDays === 0) msgs.push("🎉 Hôm nay là Tết! Chúc mừng năm mới!");
+  else if (tetDays === 1) msgs.push("🧧 Ngày mai là Tết rồi!");
+  else if (tetDays > 1) msgs.push("🧧 Còn " + tetDays + " ngày đến Tết");
+  return msgs;
+}
+var pillTimer = null;
+function fitPill() {
+  var p = document.getElementById("pill");
+  p.scrollLeft = 0;
+  if (pillTimer) { clearInterval(pillTimer); pillTimer = null; }
+  if (p.scrollWidth <= p.clientWidth + 2) return;
+  var dir = 1, pause = 0;
+  pillTimer = setInterval(function() {
+    if (pause > 0) { pause--; return; }
+    p.scrollLeft += dir * 1.3;
+    if (dir > 0 && p.scrollLeft >= p.scrollWidth - p.clientWidth - 1) { dir = -1; pause = 18; }
+    else if (dir < 0 && p.scrollLeft <= 0) { dir = 1; pause = 18; }
+  }, 40);
+}
+setInterval(function() {
+  var m = pillMsgs(); if (!m.length) return;
+  document.getElementById("pill").innerHTML = m[pillIdx % m.length]; pillIdx++;
+  fitPill();
+}, 6000);
+/* ===== Clock + date ===== */
+var lastDay = -1;
+function render() {
+  var now = new Date();
+  document.getElementById("time").innerHTML =
+    pad(now.getHours()) + '<span class="colon">:</span>' + pad(now.getMinutes());
+  if (now.getDate() !== lastDay) {
+    lastDay = now.getDate();
+    var d = now.getDate(), mo = now.getMonth() + 1, y = now.getFullYear();
+    document.getElementById("month").innerHTML = "Tháng " + mo;
+    document.getElementById("day").innerHTML = pad(d);
+    document.getElementById("dow").innerHTML = DOW[now.getDay()];
+    var l = convertSolar2Lunar(d, mo, y, 7);
+    document.getElementById("lunar").innerHTML = l[0] + "/" + l[1] + (l[3] ? " nhuận" : "");
+    document.getElementById("canchi").innerHTML = canChiYear(l[2]);
+    tetDays = daysToTet(now);
+    var start = new Date(y, 0, 0);
+    var doy = Math.floor((now - start) / 86400000);
+    quoteToday = QUOTES[(doy - 1) % QUOTES.length];
+    var m0 = pillMsgs();
+    if (m0.length) { document.getElementById("pill").innerHTML = m0[0]; fitPill(); }
+  }
+}
+/* ===== Music HYBRID (Phuc spec 03/12): 2 modes.
+   MODE radio: live Vietnamese stations 24/7 (verified stream URLs).
+   MODE list : ~100 Vietnamese tracks auto-loaded from the public Audius API
+               (parallel XHR searches, dedupe by id, duration>=60s, shuffle).
+   All ES5 + XMLHttpRequest for iOS 12 Safari. Tap the orange pill to switch
+   mode; the next button skips within the current mode. ===== */
+var RADIO = [
+  { label: "VOV3 — Âm Nhạc & Giải Trí", src: "https://audio-lss.vov.vn/live/vov3.m3u8" },
+  { label: "VOV2 — Văn Hóa & Đời Sống", src: "https://audio-lss.vov.vn/live/vov2.m3u8" },
+  { label: "VOV Giao Thông TP.HCM (FM91)", src: "https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8" },
+  { label: "VOV Giao Thông Hà Nội", src: "https://play.vovgiaothong.vn/live/gthn/playlist.m3u8" },
+  { label: "VOV1 — Thời Sự", src: "https://str.vov.gov.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8" },
+  { label: "Cherry Radio — Nhạc Việt Hải Ngoại", src: "https://stream.zeno.fm/umt5gqmg3reuv" },
+  { label: "M Radio Vietnam — Nhạc Trẻ", src: "https://stream.zeno.fm/4q7y9hvkp2zuv" }
+];
+var AQ = ["nhac viet","nhac tre","vpop","nhac tru tinh","rap viet","nhac vang","nhac thieu nhi","dan ca viet","bolero viet","nhac viet remix"];
+var musicEl = document.getElementById("music"), musicBtn = document.getElementById("musicBtn");
+var mode = "radio", radioIdx = 0, listIdx = 0;
+var listTracks = [], listLoaded = false, listLoading = false, pendingPlay = false;
+var musicOn = false, musicStarted = false, errStreak = 0;
+function curItem() {
+  if (mode === "radio") return RADIO[radioIdx];
+  return listTracks.length ? listTracks[listIdx] : null;
+}
+function nowText() {
+  var it = curItem();
+  if (!it) return "🎶 Đang tải kho nhạc Việt…";
+  if (mode === "radio") return (musicOn ? "📻 Đang nghe: " : "⏸ Đang dừng: ") + it.label;
+  return (musicOn ? "🎵 Đang phát: " : "⏸ Đang dừng: ") + it.label;
+}
+function setBtn() { musicBtn.innerHTML = musicOn ? "⏸" : "🎵"; musicBtn.className = musicOn ? "playing" : ""; }
+function flashPill(txt) { var p = document.getElementById("pill"); p.innerHTML = txt; fitPill(); }
+function playCurrent() {
+  var it = curItem();
+  if (!it) { startListLoad(true); flashPill("🎶 Đang tải kho nhạc Việt…"); return; }
+  musicEl.src = it.src;
+  musicEl.play();
+  musicOn = true; musicStarted = true; setBtn();
+  flashPill(nowText());
+}
+function startListLoad(autoplay) {
+  if (listLoaded) { if (autoplay) playCurrent(); return; }
+  if (listLoading) { if (autoplay) pendingPlay = true; return; }
+  listLoading = true; if (autoplay) pendingPlay = true;
+  var remaining = AQ.length, seen = {}, pool = [];
+  function finish() {
+    var i, j, t;
+    for (i = pool.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
+    listTracks = pool.slice(0, 100);
+    listLoaded = true; listLoading = false;
+    if (pendingPlay) { pendingPlay = false; if (listTracks.length) { listIdx = 0; playCurrent(); } }
+  }
+  for (var q = 0; q < AQ.length; q++) {
+    (function(query) {
+      var done = false;
+      function once() { if (done) return; done = true; remaining--; if (remaining <= 0) finish(); }
+      var x = new XMLHttpRequest();
+      x.open("GET", "https://api.audius.co/v1/tracks/search?query=" + encodeURIComponent(query) + "&limit=30&app_name=PhucDeskClock", true);
+      x.onreadystatechange = function() {
+        if (x.readyState !== 4) return;
+        if (x.status === 200) {
+          try {
+            var j2 = JSON.parse(x.responseText), d = j2.data || [], i2, tr;
+            for (i2 = 0; i2 < d.length; i2++) {
+              tr = d[i2];
+              if (!tr.id || seen[tr.id] || !tr.title) continue;
+              if (tr.duration && tr.duration < 60) continue;
+              seen[tr.id] = 1;
+              pool.push({ src: "https://api.audius.co/v1/tracks/" + tr.id + "/stream?app_name=PhucDeskClock",
+                          label: tr.title + " — " + ((tr.user && tr.user.name) ? tr.user.name : "Audius") });
+            }
+          } catch (e) {}
+        }
+        once();
+      };
+      x.onerror = function() { once(); };
+      x.send();
+    })(AQ[q]);
+  }
+}
+musicBtn.addEventListener("click", function() {
+  if (musicOn) { musicEl.pause(); musicOn = false; setBtn(); }
+  else if (!musicStarted) { playCurrent(); }
+  else { musicEl.play(); musicOn = true; setBtn(); flashPill(nowText()); }
+});
+function skipNext() {
+  if (mode === "radio") { radioIdx = (radioIdx + 1) % RADIO.length; playCurrent(); }
+  else if (listTracks.length) { listIdx = (listIdx + 1) % listTracks.length; playCurrent(); }
+  else startListLoad(true);
+}
+document.getElementById("nextBtn").addEventListener("click", skipNext);
+document.getElementById("pill").addEventListener("click", function() {
+  mode = (mode === "radio") ? "list" : "radio";
+  if (mode === "list" && !listLoaded) {
+    startListLoad(musicStarted);
+    flashPill(musicStarted ? "🎶 Đang tải kho nhạc Việt…" : "🎶 Chế độ Playlist Nhạc Việt — bấm 🎵 để nghe");
+  } else if (musicStarted) { playCurrent(); }
+  else { flashPill(mode === "radio" ? "📻 Chế độ Radio 24/7 — bấm 🎵 để nghe" : "🎶 Chế độ Playlist Nhạc Việt — bấm 🎵 để nghe"); }
+});
+musicEl.addEventListener("ended", function() {
+  if (mode === "list") { if (listTracks.length) { listIdx = (listIdx + 1) % listTracks.length; playCurrent(); } }
+  else if (musicOn) { playCurrent(); }
+});
+musicEl.addEventListener("playing", function() { errStreak = 0; });
+musicEl.addEventListener("error", function() {
+  if (!musicStarted) return;
+  errStreak++;
+  if (errStreak > 12) { musicOn = false; setBtn(); return; }
+  setTimeout(function() { if (musicOn) skipNext(); }, 1000);
+}, true);
+setTimeout(function() { startListLoad(false); }, 6000);
+render(); fetchWeather();
+setInterval(render, 1000);
+setInterval(fetchWeather, 15 * 60 * 1000);
+setTimeout(function(){ location.reload(); }, 6 * 60 * 60 * 1000);
+</script>
+</body>
+</html>
