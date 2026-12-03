@@ -270,10 +270,14 @@ function render() {
    mode; the next button skips within the current mode. ===== */
 var RADIO = [
   { label: "VOV3 — Âm Nhạc & Giải Trí", src: "https://audio-lss.vov.vn/live/vov3.m3u8" },
+  { label: "VOV Sonata FM89 — Nhạc Cổ Điển & Jazz", src: "https://audio-lss.vov.vn/live/sonata.m3u8" },
   { label: "VOV2 — Văn Hóa & Đời Sống", src: "https://audio-lss.vov.vn/live/vov2.m3u8" },
-  { label: "VOV Giao Thông TP.HCM (FM91)", src: "https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8" },
-  { label: "VOV Giao Thông Hà Nội", src: "https://play.vovgiaothong.vn/live/gthn/playlist.m3u8" },
-  { label: "VOV1 — Thời Sự", src: "https://str.vov.gov.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8" },
+  { label: "VOV Giao Thông TP.HCM (FM91)", src: "https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8",
+    backup: "https://str.vov.gov.vn/vovlive/vovGTHCM.sdp_aac/playlist.m3u8" },
+  { label: "VOV Giao Thông Hà Nội", src: "https://play.vovgiaothong.vn/live/gthn/playlist.m3u8",
+    backup: "https://str.vov.gov.vn/vovlive/vovGTHN.sdp_aac/playlist.m3u8" },
+  { label: "VOV1 — Thời Sự", src: "https://audio-lss.vov.vn/live/vov1.m3u8",
+    backup: "https://str.vov.gov.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8" },
   { label: "Cherry Radio — Nhạc Việt Hải Ngoại", src: "https://stream.zeno.fm/umt5gqmg3reuv" },
   { label: "M Radio Vietnam — Nhạc Trẻ", src: "https://stream.zeno.fm/4q7y9hvkp2zuv" }
 ];
@@ -281,7 +285,7 @@ var AQ = ["nhac viet","nhac tre","vpop","nhac tru tinh","rap viet","nhac vang","
 var musicEl = document.getElementById("music"), musicBtn = document.getElementById("musicBtn");
 var mode = "radio", radioIdx = 0, listIdx = 0;
 var listTracks = [], listLoaded = false, listLoading = false, pendingPlay = false;
-var musicOn = false, musicStarted = false, errStreak = 0;
+var musicOn = false, musicStarted = false, errStreak = 0, usingBackup = false;
 function curItem() {
   if (mode === "radio") return RADIO[radioIdx];
   return listTracks.length ? listTracks[listIdx] : null;
@@ -297,6 +301,7 @@ function flashPill(txt) { var p = document.getElementById("pill"); p.innerHTML =
 function playCurrent() {
   var it = curItem();
   if (!it) { startListLoad(true); flashPill("🎶 Đang tải kho nhạc Việt…"); return; }
+  usingBackup = false;
   musicEl.src = it.src;
   musicEl.play();
   musicOn = true; musicStarted = true; setBtn();
@@ -368,6 +373,12 @@ musicEl.addEventListener("ended", function() {
 musicEl.addEventListener("playing", function() { errStreak = 0; });
 musicEl.addEventListener("error", function() {
   if (!musicStarted) return;
+  var it = curItem();
+  if (mode === "radio" && it && it.backup && !usingBackup) {
+    usingBackup = true;
+    setTimeout(function() { if (musicOn) { musicEl.src = it.backup; musicEl.play(); } }, 1000);
+    return;
+  }
   errStreak++;
   if (errStreak > 12) { musicOn = false; setBtn(); return; }
   setTimeout(function() { if (musicOn) skipNext(); }, 1000);
