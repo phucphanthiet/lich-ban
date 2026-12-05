@@ -12,16 +12,16 @@
   html,body { height:100%; }
   body { font-family:"Be Vietnam Pro",-apple-system,"Helvetica Neue",Arial,sans-serif; font-weight:500;
          overflow:hidden; display:flex; height:100%; background:#000; }
-  #left { width:230px; flex:none; color:#3D2C00; padding:13px 18px 14px; position:relative;
+  #left { width:230px; flex:none; color:#3D2C00; padding:10px 18px 16px; position:relative;
           background:linear-gradient(160deg,#FFD23E,#FFB52E);
           display:flex; flex-direction:column; text-align:center; align-items:center; }
   #divider { width:78%; }
   #month { font-size:21px; font-weight:700; }
-  #day { font-family:"Be Vietnam Pro",sans-serif; font-weight:800; font-size:104px; line-height:1.02; }
+  #day { font-family:"Be Vietnam Pro",sans-serif; font-weight:800; font-size:100px; line-height:1.02; }
   #dow { font-size:31px; font-weight:800; }
   #divider { height:2px; background:rgba(61,44,0,.35); margin:7px 0; border-radius:2px; }
   #lunarLab { font-size:16px; font-weight:600; }
-  #lunar { font-size:33px; font-weight:800; line-height:1.15; }
+  #lunar { font-size:31px; font-weight:800; line-height:1.15; }
   #canchi { font-size:19px; font-weight:700; }
   #right { flex:1; min-width:0; background:#FAFAF5; color:#1c1c1e; padding:10px 16px;
            display:flex; flex-direction:column; text-align:center; }
@@ -44,7 +44,7 @@
   #mqTrack { display:inline-block; white-space:nowrap; animation:mqmove 30s linear infinite; will-change:transform; }
   #mqTrack span { font-size:20px; font-weight:800; }
   @keyframes mqmove { from { transform:translateX(0); } to { transform:translateX(-50%); } }
-  #ctrls { margin-top:auto; padding-top:8px; width:100%; display:flex; justify-content:space-between; }
+  #ctrls { margin-top:auto; margin-bottom:5px; padding-top:8px; width:100%; display:flex; justify-content:space-between; }
   .cbtn { display:inline-block; width:36px; height:36px; line-height:36px; border-radius:50%;
           background:rgba(61,44,0,.82); color:#FFE9A8; font-size:15px;
           text-align:center; cursor:pointer; }
