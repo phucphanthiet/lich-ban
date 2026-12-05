@@ -11,7 +11,15 @@
   * { margin:0; padding:0; box-sizing:border-box; }
   html,body { height:100%; }
   body { font-family:"Be Vietnam Pro",-apple-system,"Helvetica Neue",Arial,sans-serif; font-weight:500;
-         overflow:hidden; display:flex; height:100%; background:#000; }
+         overflow:hidden; height:100%; background:#000; position:relative; }
+  #stage { position:absolute; left:50%; top:50%; width:568px; height:320px; display:flex;
+           -webkit-transform-origin:center center; transform-origin:center center; }
+  #stage.portrait { flex-direction:column; }
+  #stage.portrait #left { width:100%; height:272px; flex:none; }
+  #stage.portrait #day { font-size:80px; }
+  #stage.portrait #dow { font-size:27px; }
+  #stage.portrait #lunar { font-size:28px; }
+  #stage.portrait #right { width:100%; }
   #left { width:230px; flex:none; color:#3D2C00; padding:10px 18px 16px; position:relative;
           background:linear-gradient(160deg,#FFD23E,#FFB52E);
           display:flex; flex-direction:column; text-align:center; align-items:center; }
@@ -54,6 +62,7 @@
 </style>
 </head>
 <body>
+  <div id="stage">
   <div id="left">
     <div id="month">Tháng —</div>
     <div id="day">--</div>
@@ -74,6 +83,7 @@
     </div>
     <div id="mq"><div id="mqTrack"><span id="mqA"></span><span id="mqB"></span></div></div>
   <audio id="music" preload="none" playsinline></audio>
+  </div>
   </div>
 <script>
 var PI = Math.PI;
@@ -417,6 +427,26 @@ musicEl.addEventListener("error", function() {
   setTimeout(function() { if (musicOn) skipNext(); }, 1000);
 }, true);
 setTimeout(function() { startListLoad(false); }, 6000);
+/* ===== Responsive fit: design stage 568x320 (portrait 320x568), scaled to
+   fit ANY screen (desktop / iPad / phones) with transform — pixel-perfect
+   on the 5s (scale 1) and centered with black letterbox elsewhere. ===== */
+var stageEl = document.getElementById("stage");
+function fitStage() {
+  var w = window.innerWidth || 568, h = window.innerHeight || 320;
+  var portrait = h > w;
+  var bw = portrait ? 320 : 568, bh = portrait ? 568 : 320;
+  stageEl.style.width = bw + "px";
+  stageEl.style.height = bh + "px";
+  stageEl.className = portrait ? "portrait" : "";
+  var sc = Math.min(w / bw, h / bh);
+  if (sc > 3) sc = 3;
+  var tr = "translate(-50%,-50%) scale(" + sc + ")";
+  stageEl.style.transform = tr;
+  stageEl.style.webkitTransform = tr;
+}
+window.addEventListener("resize", fitStage);
+window.addEventListener("orientationchange", function() { setTimeout(fitStage, 80); });
+fitStage();
 render(); fetchWeather();
 setInterval(render, 1000);
 setInterval(fetchWeather, 15 * 60 * 1000);
