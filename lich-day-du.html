@@ -12,12 +12,12 @@
   html,body { height:100%; }
   body { font-family:"Be Vietnam Pro",-apple-system,"Helvetica Neue",Arial,sans-serif; font-weight:500;
          overflow:hidden; display:flex; height:100%; background:#000; }
-  #left { width:230px; flex:none; color:#3D2C00; padding:13px 18px;
+  #left { width:230px; flex:none; color:#3D2C00; padding:13px 18px 10px; position:relative;
           background:linear-gradient(160deg,#FFD23E,#FFB52E);
           display:flex; flex-direction:column; text-align:center; align-items:center; }
   #divider { width:78%; }
   #month { font-size:21px; font-weight:700; }
-  #day { font-family:"Be Vietnam Pro",sans-serif; font-weight:800; font-size:112px; line-height:1.02; }
+  #day { font-family:"Be Vietnam Pro",sans-serif; font-weight:800; font-size:104px; line-height:1.02; }
   #dow { font-size:31px; font-weight:800; }
   #divider { height:2px; background:rgba(61,44,0,.35); margin:7px 0; border-radius:2px; }
   #lunarLab { font-size:16px; font-weight:600; }
@@ -38,16 +38,16 @@
   .chip + .chip { margin-left:10px; }
   .chip .lab { font-size:15px; font-weight:700; color:#8a6d2f; text-align:center; }
   .chip .val { font-size:24px; font-weight:800; line-height:1.2; text-align:center; }
-  #pillrow { display:flex; margin-top:9px; align-items:stretch; }
-  #pill { flex:1; min-width:0; background:#F08A1D; color:#fff; border-radius:12px;
-          text-align:center; font-size:19px; font-weight:800; padding:7px 6px;
-          white-space:nowrap; overflow:hidden; line-height:32px; cursor:pointer; }
-  #nextBtn { width:44px; flex:none; margin-left:9px; border:none; border-radius:12px;
-          background:#6b6b70; color:#fff; font-size:19px; line-height:46px; text-align:center; }
-  #musicBtn { width:48px; flex:none; margin-left:9px; border:none; border-radius:12px;
-          background:#3D2C00; color:#fff; font-size:23px; line-height:46px; text-align:center; }
-  #musicBtn.playing { background:#2E9E4F; animation:mpulse 1.6s infinite; }
-  @keyframes mpulse { 0%,100% { opacity:1; } 50% { opacity:.65; } }
+  #mq { margin-top:9px; background:#F08A1D; color:#fff; border-radius:12px; overflow:hidden;
+        white-space:nowrap; height:46px; line-height:46px; cursor:pointer; text-align:left; }
+  #mqTrack { display:inline-block; white-space:nowrap; animation:mqmove 30s linear infinite; will-change:transform; }
+  #mqTrack span { font-size:19px; font-weight:800; }
+  @keyframes mqmove { from { transform:translateX(0); } to { transform:translateX(-50%); } }
+  #ctrls { margin-top:auto; padding-top:6px; text-align:center; }
+  .cbtn { display:inline-block; width:37px; height:37px; line-height:37px; border-radius:50%;
+          background:rgba(61,44,0,.82); color:#FFE9A8; font-size:16px; margin:0 5px;
+          text-align:center; cursor:pointer; }
+  .cbtn.on { background:#2E7D32; color:#fff; }
 </style>
 </head>
 <body>
@@ -59,6 +59,7 @@
     <div id="lunarLab">Âm lịch</div>
     <div id="lunar">—</div>
     <div id="canchi">—</div>
+    <div id="ctrls"><span class="cbtn" id="btnPlay">▶</span><span class="cbtn" id="btnNext">⏭</span></div>
   </div>
   <div id="right">
     <div id="time">--<span class="colon">:</span>--</div>
@@ -68,7 +69,7 @@
       <div class="chip"><div class="lab">Mưa sắp tới</div><div class="val" id="rain">--%</div></div>
       <div class="chip"><div class="lab">Không khí</div><div class="val" id="aqi">AQI --</div></div>
     </div>
-    <div id="pillrow"><div id="pill">…</div><button id="nextBtn">⏭</button><button id="musicBtn">🎵</button></div>
+    <div id="mq"><div id="mqTrack"><span id="mqA"></span><span id="mqB"></span></div></div>
   <audio id="music" preload="none" playsinline></audio>
   </div>
 <script>
@@ -142,11 +143,15 @@ var DOW = ["Chủ Nhật","Thứ Hai","Thứ Ba","Thứ Tư","Thứ Năm","Thứ
 var LAT = 10.9354, LON = 108.1112;
 function pad(n) { return (n < 10 ? "0" : "") + n; }
 /* ===== Tet countdown: scan forward for lunar 1/1 ===== */
+var tetDateStr = "";
 function daysToTet(now) {
   for (var i = 0; i < 380; i++) {
     var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
     var l = convertSolar2Lunar(d.getDate(), d.getMonth() + 1, d.getFullYear(), 7);
-    if (l[0] === 1 && l[1] === 1 && !l[3]) return i;
+    if (l[0] === 1 && l[1] === 1 && !l[3]) {
+      tetDateStr = pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear();
+      return i;
+    }
   }
   return -1;
 }
@@ -205,40 +210,32 @@ function fetchWeather() {
   };
   x2.send();
 }
-/* ===== Rotating pill: 3 roles — quote / now playing / Tet countdown ===== */
-var pillIdx = 0, tetDays = -2, quoteToday = "";
-function pillMsgs() {
-  var msgs = [];
-  if (quoteToday) msgs.push("“" + quoteToday + "”");
-  if (typeof musicStarted !== "undefined" && musicStarted) {
-    msgs.push(nowText());
-  } else {
-    msgs.push("🎵 Bấm 🎵 để nghe nhạc — chạm dòng này để đổi Radio ⇄ Playlist");
-  }
-  if (tetDays === 0) msgs.push("🎉 Hôm nay là Tết! Chúc mừng năm mới!");
-  else if (tetDays === 1) msgs.push("🧧 Ngày mai là Tết rồi!");
-  else if (tetDays > 1) msgs.push("🧧 Còn " + tetDays + " ngày đến Tết");
-  return msgs;
+/* ===== Seamless marquee: [now playing] ✦ [Tet countdown] ✦ [daily quote] ✦
+   Content duplicated x2, CSS translateX(-50%) linear infinite = endless loop. ===== */
+var tetDays = -2, quoteToday = "";
+function mqText() {
+  var s1, s2, s3;
+  if (typeof musicStarted !== "undefined" && musicStarted) s1 = nowText();
+  else s1 = "🎵 Bấm ▶ ở cột vàng để nghe nhạc — chạm dòng này để đổi Radio ⇄ Playlist";
+  if (tetDays === 0) s2 = "🎉 Hôm nay là Tết! Chúc mừng năm mới!";
+  else if (tetDays === 1) s2 = "🧧 Ngày mai là Tết rồi!";
+  else if (tetDays > 1) s2 = "🧧 Còn " + tetDays + " ngày nữa đến Tết Nguyên Đán" + (tetDateStr ? " (" + tetDateStr + ")" : "");
+  else s2 = "🧧 Tết Nguyên Đán";
+  s3 = quoteToday ? ("💬 “" + quoteToday + "”") : "💬 Học tập là hạt giống của tri thức";
+  return s1 + " ✦ " + s2 + " ✦ " + s3 + " ✦ ";
 }
-var pillTimer = null;
-function fitPill() {
-  var p = document.getElementById("pill");
-  p.scrollLeft = 0;
-  if (pillTimer) { clearInterval(pillTimer); pillTimer = null; }
-  if (p.scrollWidth <= p.clientWidth + 2) return;
-  var dir = 1, pause = 0;
-  pillTimer = setInterval(function() {
-    if (pause > 0) { pause--; return; }
-    p.scrollLeft += dir * 1.3;
-    if (dir > 0 && p.scrollLeft >= p.scrollWidth - p.clientWidth - 1) { dir = -1; pause = 18; }
-    else if (dir < 0 && p.scrollLeft <= 0) { dir = 1; pause = 18; }
-  }, 40);
+function renderMq() {
+  var a = document.getElementById("mqA"), b = document.getElementById("mqB"), tr = document.getElementById("mqTrack");
+  if (!a || !tr) return;
+  var t = mqText();
+  a.innerHTML = t; b.innerHTML = t;
+  tr.style.animation = "none";
+  void tr.offsetWidth;
+  tr.style.animation = "";
+  var w = a.offsetWidth;
+  if (w > 0) tr.style.animationDuration = Math.max(12, Math.round(w / 45)) + "s";
 }
-setInterval(function() {
-  var m = pillMsgs(); if (!m.length) return;
-  document.getElementById("pill").innerHTML = m[pillIdx % m.length]; pillIdx++;
-  fitPill();
-}, 6000);
+setInterval(renderMq, 60000);
 /* ===== Clock + date ===== */
 var lastDay = -1;
 function render() {
@@ -258,8 +255,7 @@ function render() {
     var start = new Date(y, 0, 0);
     var doy = Math.floor((now - start) / 86400000);
     quoteToday = QUOTES[(doy - 1) % QUOTES.length];
-    var m0 = pillMsgs();
-    if (m0.length) { document.getElementById("pill").innerHTML = m0[0]; fitPill(); }
+    renderMq();
   }
 }
 /* ===== Music HYBRID (Phuc spec 03/12): 2 modes.
@@ -272,18 +268,34 @@ var RADIO = [
   { label: "VOV3 — Âm Nhạc & Giải Trí", src: "https://audio-lss.vov.vn/live/vov3.m3u8" },
   { label: "VOV Sonata FM89 — Nhạc Cổ Điển & Jazz", src: "https://audio-lss.vov.vn/live/sonata.m3u8" },
   { label: "VOV2 — Văn Hóa & Đời Sống", src: "https://audio-lss.vov.vn/live/vov2.m3u8" },
-  { label: "VOV Giao Thông TP.HCM (FM91)", src: "https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8",
-    backup: "https://str.vov.gov.vn/vovlive/vovGTHCM.sdp_aac/playlist.m3u8" },
-  { label: "VOV Giao Thông Hà Nội", src: "https://play.vovgiaothong.vn/live/gthn/playlist.m3u8",
-    backup: "https://str.vov.gov.vn/vovlive/vovGTHN.sdp_aac/playlist.m3u8" },
   { label: "VOV1 — Thời Sự", src: "https://audio-lss.vov.vn/live/vov1.m3u8",
     backup: "https://str.vov.gov.vn/vovlive/vov1vov5Vietnamese.sdp_aac/playlist.m3u8" },
+  { label: "VOV5 — Đối Ngoại", src: "https://audio-lss.vov.vn/live/vov5.m3u8" },
+  { label: "VOV Giao Thông TP.HCM (FM91)", src: "https://play.vovgiaothong.vn/live/gthcm/playlist.m3u8",
+    backup: "https://str.vov.gov.vn/vovlive/vovGTHCM.sdp_aac/playlist.m3u8" },
+  { label: "VOV Giao Thông Hà Nội (FM91)", src: "https://play.vovgiaothong.vn/live/gthn/playlist.m3u8",
+    backup: "https://str.vov.gov.vn/vovlive/vovGTHN.sdp_aac/playlist.m3u8" },
+  { label: "VOV Giao Thông Mê Kông (FM90)", src: "https://str.vov.gov.vn/vovlive/vovgtMeKong.sdp_aac/playlist.m3u8" },
+  { label: "Hải Phòng FM 102.2", src: "https://cdn.thhp.vn/live/285c1421f29d05045909836b37313898e2f/playlist.m3u8" },
+  { label: "RFI Tiếng Việt — Tin Quốc Tế (Pháp)", src: "https://rfienvietnamien64k.ice.infomaniak.ch/rfienvietnamien-64.mp3" },
+  { label: "RVA Tiếng Việt — Đài Veritas Asia", src: "https://livestream.rvasia.org:8443/Vietnamese.mp3" },
   { label: "BBC World Service — Tiếng Anh 24/7", src: "https://a.files.bbci.co.uk/media/live/manifesto/audio/simulcast/hls/nonuk/sbr_low/ak/bbc_world_service.m3u8" },
   { label: "Cherry Radio — Nhạc Việt Hải Ngoại", src: "https://stream.zeno.fm/umt5gqmg3reuv" },
-  { label: "M Radio Vietnam — Nhạc Trẻ", src: "https://stream.zeno.fm/4q7y9hvkp2zuv" }
+  { label: "Little Saigon Radio — Cộng Đồng Việt (Mỹ)", src: "https://stream.zeno.fm/kxynzu2qe7duv" },
+  { label: "M Radio Vietnam — Nhạc Trẻ", src: "https://stream.zeno.fm/4q7y9hvkp2zuv" },
+  { label: "99.8 Radio — Nhạc Việt", src: "https://stream.zeno.fm/jxniabwipmhtv" },
+  { label: "SomaFM Groove Salad — Chill & Ambient", src: "https://ice1.somafm.com/groovesalad-128-mp3" },
+  { label: "SomaFM Lush — Nhạc Nhẹ Tình Cảm", src: "https://ice1.somafm.com/lush-128-mp3" },
+  { label: "SomaFM Fluid — Lofi & Nhạc Không Lời", src: "https://ice1.somafm.com/fluid-128-mp3" },
+  { label: "SomaFM Sonic Universe — Jazz Hiện Đại", src: "https://ice1.somafm.com/sonicuniverse-128-mp3" },
+  { label: "SomaFM Drone Zone — Thư Giãn & Ngủ Ngon", src: "https://ice1.somafm.com/dronezone-128-mp3" },
+  { label: "Nightride FM — Lofi 24/7", src: "https://stream.nightride.fm/nightride.mp3" },
+  { label: "Nightride Chillsynth — Chill Thư Giãn", src: "https://stream.nightride.fm/chillsynth.mp3" },
+  { label: "SmoothJazz.com — Jazz Mượt 24/7", src: "https://smoothjazz.cdnstream1.com/2585_128.mp3" },
+  { label: "LoFi Cafe — Lofi Học Bài", src: "https://radio.loficafe.net/listen/chilling/radio.mp3" }
 ];
-var AQ = ["nhac viet","nhac tre","vpop","nhac tru tinh","rap viet","nhac vang","nhac thieu nhi","dan ca viet","bolero viet","nhac viet remix"];
-var musicEl = document.getElementById("music"), musicBtn = document.getElementById("musicBtn");
+var AQ = ["nhac viet","nhac tre","vpop","nhac tru tinh","rap viet","nhac vang","nhac thieu nhi","dan ca viet","bolero viet","nhac viet remix","lofi viet","nhac khong loi"];
+var musicEl = document.getElementById("music"), musicBtn = document.getElementById("btnPlay");
 var mode = "radio", radioIdx = 0, listIdx = 0;
 var listTracks = [], listLoaded = false, listLoading = false, pendingPlay = false;
 var musicOn = false, musicStarted = false, errStreak = 0, usingBackup = false;
@@ -297,8 +309,8 @@ function nowText() {
   if (mode === "radio") return (musicOn ? "📻 Đang nghe: " : "⏸ Đang dừng: ") + it.label;
   return (musicOn ? "🎵 Đang phát: " : "⏸ Đang dừng: ") + it.label;
 }
-function setBtn() { musicBtn.innerHTML = musicOn ? "⏸" : "🎵"; musicBtn.className = musicOn ? "playing" : ""; }
-function flashPill(txt) { var p = document.getElementById("pill"); p.innerHTML = txt; fitPill(); }
+function setBtn() { musicBtn.innerHTML = musicOn ? "⏸" : "▶"; musicBtn.className = musicOn ? "cbtn on" : "cbtn"; }
+function flashPill(txt) { renderMq(); }
 function playCurrent() {
   var it = curItem();
   if (!it) { startListLoad(true); flashPill("🎶 Đang tải kho nhạc Việt…"); return; }
@@ -316,9 +328,15 @@ function startListLoad(autoplay) {
   function finish() {
     var i, j, t;
     for (i = pool.length - 1; i > 0; i--) { j = Math.floor(Math.random() * (i + 1)); t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
-    listTracks = pool.slice(0, 100);
-    listLoaded = true; listLoading = false;
-    if (pendingPlay) { pendingPlay = false; if (listTracks.length) { listIdx = 0; playCurrent(); } }
+    listTracks = pool.slice(0, 120);
+    listLoading = false;
+    if (listTracks.length) {
+      listLoaded = true;
+      if (pendingPlay) { pendingPlay = false; listIdx = 0; playCurrent(); }
+    } else {
+      pendingPlay = false;
+      if (mode === "list" && musicOn) { mode = "radio"; playCurrent(); }
+    }
   }
   for (var q = 0; q < AQ.length; q++) {
     (function(query) {
@@ -349,29 +367,27 @@ function startListLoad(autoplay) {
   }
 }
 musicBtn.addEventListener("click", function() {
-  if (musicOn) { musicEl.pause(); musicOn = false; setBtn(); }
+  if (musicOn) { musicEl.pause(); musicOn = false; setBtn(); renderMq(); }
   else if (!musicStarted) { playCurrent(); }
-  else { musicEl.play(); musicOn = true; setBtn(); flashPill(nowText()); }
+  else { musicEl.play(); musicOn = true; setBtn(); renderMq(); }
 });
 function skipNext() {
   if (mode === "radio") { radioIdx = (radioIdx + 1) % RADIO.length; playCurrent(); }
   else if (listTracks.length) { listIdx = (listIdx + 1) % listTracks.length; playCurrent(); }
   else startListLoad(true);
 }
-document.getElementById("nextBtn").addEventListener("click", skipNext);
-document.getElementById("pill").addEventListener("click", function() {
+document.getElementById("btnNext").addEventListener("click", skipNext);
+document.getElementById("mq").addEventListener("click", function() {
   mode = (mode === "radio") ? "list" : "radio";
-  if (mode === "list" && !listLoaded) {
-    startListLoad(musicStarted);
-    flashPill(musicStarted ? "🎶 Đang tải kho nhạc Việt…" : "🎶 Chế độ Playlist Nhạc Việt — bấm 🎵 để nghe");
-  } else if (musicStarted) { playCurrent(); }
-  else { flashPill(mode === "radio" ? "📻 Chế độ Radio 24/7 — bấm 🎵 để nghe" : "🎶 Chế độ Playlist Nhạc Việt — bấm 🎵 để nghe"); }
+  if (mode === "list" && !listLoaded) { startListLoad(musicStarted); renderMq(); }
+  else if (musicStarted) { playCurrent(); }
+  else { renderMq(); }
 });
 musicEl.addEventListener("ended", function() {
   if (mode === "list") { if (listTracks.length) { listIdx = (listIdx + 1) % listTracks.length; playCurrent(); } }
   else if (musicOn) { playCurrent(); }
 });
-musicEl.addEventListener("playing", function() { errStreak = 0; });
+musicEl.addEventListener("playing", function() { errStreak = 0; renderMq(); });
 musicEl.addEventListener("error", function() {
   if (!musicStarted) return;
   var it = curItem();
@@ -381,7 +397,20 @@ musicEl.addEventListener("error", function() {
     return;
   }
   errStreak++;
-  if (errStreak > 12) { musicOn = false; setBtn(); return; }
+  if (mode === "radio" && errStreak >= 8) {
+    errStreak = 0;
+    if (listLoaded && listTracks.length) {
+      mode = "list"; listIdx = 0;
+      setTimeout(function() { if (musicOn) playCurrent(); }, 800);
+      return;
+    }
+  }
+  if (mode === "list" && errStreak > 12) {
+    errStreak = 0; mode = "radio";
+    setTimeout(function() { if (musicOn) playCurrent(); }, 800);
+    return;
+  }
+  if (errStreak > 30) { musicOn = false; setBtn(); renderMq(); return; }
   setTimeout(function() { if (musicOn) skipNext(); }, 1000);
 }, true);
 setTimeout(function() { startListLoad(false); }, 6000);
