@@ -12,7 +12,7 @@
   html,body { height:100%; }
   body { font-family:"Be Vietnam Pro",-apple-system,"Helvetica Neue",Arial,sans-serif; font-weight:500;
          overflow:hidden; display:flex; height:100%; background:#000; }
-  #left { width:230px; flex:none; color:#3D2C00; padding:13px 18px 10px; position:relative;
+  #left { width:230px; flex:none; color:#3D2C00; padding:13px 18px 14px; position:relative;
           background:linear-gradient(160deg,#FFD23E,#FFB52E);
           display:flex; flex-direction:column; text-align:center; align-items:center; }
   #divider { width:78%; }
@@ -39,15 +39,18 @@
   .chip .lab { font-size:15px; font-weight:700; color:#8a6d2f; text-align:center; }
   .chip .val { font-size:24px; font-weight:800; line-height:1.2; text-align:center; }
   #mq { margin-top:9px; background:#F08A1D; color:#fff; border-radius:12px; overflow:hidden;
-        white-space:nowrap; height:46px; line-height:46px; cursor:pointer; text-align:left; }
+        white-space:nowrap; min-height:46px; flex:1; display:flex; align-items:center;
+        cursor:pointer; text-align:left; }
   #mqTrack { display:inline-block; white-space:nowrap; animation:mqmove 30s linear infinite; will-change:transform; }
-  #mqTrack span { font-size:19px; font-weight:800; }
+  #mqTrack span { font-size:20px; font-weight:800; }
   @keyframes mqmove { from { transform:translateX(0); } to { transform:translateX(-50%); } }
-  #ctrls { margin-top:auto; padding-top:6px; text-align:center; }
-  .cbtn { display:inline-block; width:37px; height:37px; line-height:37px; border-radius:50%;
-          background:rgba(61,44,0,.82); color:#FFE9A8; font-size:16px; margin:0 5px;
+  #ctrls { margin-top:auto; padding-top:8px; width:100%; display:flex; justify-content:space-between; }
+  .cbtn { display:inline-block; width:36px; height:36px; line-height:36px; border-radius:50%;
+          background:rgba(61,44,0,.82); color:#FFE9A8; font-size:15px;
           text-align:center; cursor:pointer; }
   .cbtn.on { background:#2E7D32; color:#fff; }
+  .cbtn.small { font-size:10px; letter-spacing:1px; }
+  #btnNext { font-size:11px; letter-spacing:-2px; }
 </style>
 </head>
 <body>
@@ -59,7 +62,7 @@
     <div id="lunarLab">Âm lịch</div>
     <div id="lunar">—</div>
     <div id="canchi">—</div>
-    <div id="ctrls"><span class="cbtn" id="btnPlay">▶</span><span class="cbtn" id="btnNext">⏭</span></div>
+    <div id="ctrls"><span class="cbtn" id="btnPlay">▶&#xFE0E;</span><span class="cbtn" id="btnNext">▶▶&#xFE0E;</span></div>
   </div>
   <div id="right">
     <div id="time">--<span class="colon">:</span>--</div>
@@ -309,7 +312,7 @@ function nowText() {
   if (mode === "radio") return (musicOn ? "📻 Đang nghe: " : "⏸ Đang dừng: ") + it.label;
   return (musicOn ? "🎵 Đang phát: " : "⏸ Đang dừng: ") + it.label;
 }
-function setBtn() { musicBtn.innerHTML = musicOn ? "⏸" : "▶"; musicBtn.className = musicOn ? "cbtn on" : "cbtn"; }
+function setBtn() { musicBtn.innerHTML = musicOn ? "▮▮" : "▶︎"; musicBtn.className = musicOn ? "cbtn on small" : "cbtn"; }
 function flashPill(txt) { renderMq(); }
 function playCurrent() {
   var it = curItem();
