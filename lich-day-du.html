@@ -19,7 +19,7 @@
   #stage { position:absolute; left:50%; top:50%; width:568px; height:320px; display:flex;
            -webkit-transform-origin:center center; transform-origin:center center; }
   #stage.portrait { flex-direction:column; }
-  #stage.portrait #left { width:100%; height:272px; flex:none; }
+  #stage.portrait #left { width:100%; height:48%; flex:none; }
   #stage.portrait #day { font-size:80px; }
   #stage.portrait #dow { font-size:27px; }
   #stage.portrait #lunar { font-size:28px; }
@@ -431,19 +431,29 @@ musicEl.addEventListener("error", function() {
   setTimeout(function() { if (musicOn) skipNext(); }, 1000);
 }, true);
 setTimeout(function() { startListLoad(false); }, 6000);
-/* ===== Responsive fit: design stage 568x320 (portrait 320x568), scaled to
-   fit ANY screen (desktop / iPad / phones) with transform — pixel-perfect
-   on the 5s (scale 1) and centered with black letterbox elsewhere. ===== */
+/* ===== Responsive fit v3.1: stage fills the WHOLE screen (no black bars).
+   Scale is driven by one axis (portrait: width / landscape: height) and the
+   stage grows along the other axis — the flexible areas (yellow panel share
+   + orange marquee flex:1) absorb the extra space, so nothing distorts.
+   On the 5s (568x320 / 320x568) this is exactly scale 1, pixel-identical.
+   Screens with extreme ratios fall back to centered letterbox. ===== */
 var stageEl = document.getElementById("stage");
 function fitStage() {
   var w = window.innerWidth || 568, h = window.innerHeight || 320;
   var portrait = h > w;
-  var bw = portrait ? 320 : 568, bh = portrait ? 568 : 320;
+  var bw, bh, sc;
+  if (portrait) {
+    sc = w / 320; bh = h / sc; bw = 320;
+    if (bh < 568) { bh = 568; sc = Math.min(w / 320, h / 568); }
+    if (bh > 780) { bh = 780; sc = h / 780; }
+  } else {
+    sc = h / 320; bw = w / sc; bh = 320;
+    if (bw < 568) { bw = 568; sc = Math.min(w / 568, h / 320); }
+    if (bw > 900) { bw = 900; sc = w / 900; }
+  }
   stageEl.style.width = bw + "px";
   stageEl.style.height = bh + "px";
   stageEl.className = portrait ? "portrait" : "";
-  var sc = Math.min(w / bw, h / bh);
-  if (sc > 3) sc = 3;
   var tr = "translate(-50%,-50%) scale(" + sc + ")";
   stageEl.style.transform = tr;
   stageEl.style.webkitTransform = tr;
