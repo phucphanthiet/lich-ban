@@ -63,6 +63,34 @@
   .cbtn.on { background:#2E7D32; color:#fff; }
   .cbtn.small { font-size:10px; letter-spacing:1px; }
   #btnNext { font-size:11px; letter-spacing:-2px; }
+  #btnAI { font-size:16px; }
+  /* ===== AI panel (integrated ask button) ===== */
+  #aiPanel { position:absolute; left:0; top:0; right:0; bottom:0; z-index:50; display:none;
+             background:#101736; color:#fff; flex-direction:column; padding:10px 12px; }
+  #aiPanel.open { display:flex; }
+  #aiHead { display:flex; align-items:center; }
+  #aiTitle { font-size:23px; font-weight:800; flex:1; }
+  #aiTitle span { color:#F5821F; }
+  .abtn { background:#0096DC; color:#fff; border:none; border-radius:10px; font-family:inherit;
+          font-size:16px; font-weight:700; padding:8px 13px; margin-left:8px; cursor:pointer; }
+  #aiKeys { display:none; margin-top:8px; overflow-y:auto; max-height:52%; -webkit-overflow-scrolling:touch; }
+  #aiKeys.open { display:block; }
+  #aiKeys label { display:block; font-size:15px; font-weight:700; margin:7px 0 3px; color:#ffd9ae; }
+  #aiKeys input { width:100%; font-size:16px; padding:8px; border-radius:8px; border:2px solid #0096DC;
+                  background:#fff; color:#111; font-family:inherit; }
+  #aiAnswer { flex:1; overflow-y:auto; -webkit-overflow-scrolling:touch; margin-top:9px;
+              background:#232c5c; border-radius:12px; padding:11px 13px;
+              font-size:21px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; }
+  #aiAnswer .src { display:block; font-size:14px; opacity:.75; margin-top:7px; white-space:normal; }
+  #aiStatus { text-align:center; font-size:16px; color:#ffd9ae; min-height:21px; padding:3px 4px; }
+  #aiBar { display:flex; align-items:stretch; }
+  #aiMic { flex:0 0 62px; border:none; border-radius:11px; background:#F5821F; color:#fff;
+           font-size:27px; cursor:pointer; font-family:inherit; }
+  #aiMic.rec { background:#d61f2c; }
+  #aiTxt { flex:1; margin:0 8px; font-size:19px; padding:9px; border-radius:11px;
+           border:2px solid #0096DC; background:#fff; color:#111; resize:none; height:52px; font-family:inherit; }
+  #aiSend { flex:0 0 66px; border:none; border-radius:11px; background:#0096DC; color:#fff;
+            font-size:17px; font-weight:800; cursor:pointer; font-family:inherit; }
 </style>
 </head>
 <body>
@@ -75,7 +103,7 @@
     <div id="lunarLab">Âm lịch</div>
     <div id="lunar">—</div>
     <div id="canchi">—</div>
-    <div id="ctrls"><span class="cbtn" id="btnPlay">▶&#xFE0E;</span><span class="cbtn" id="btnNext">▶▶&#xFE0E;</span></div>
+    <div id="ctrls"><span class="cbtn" id="btnPlay">▶&#xFE0E;</span><span class="cbtn" id="btnAI">🎤</span><span class="cbtn" id="btnNext">▶▶&#xFE0E;</span></div>
   </div>
   <div id="right">
     <div id="time">--<span class="colon">:</span>--</div>
@@ -87,6 +115,29 @@
     </div>
     <div id="mq"><div id="mqTrack"><span id="mqA"></span><span id="mqB"></span></div></div>
   <audio id="music" preload="none" playsinline></audio>
+  </div>
+  <div id="aiPanel">
+    <div id="aiHead">
+      <div id="aiTitle">🤖 Hỏi <span>AI</span></div>
+      <button class="abtn" id="aiGear">⚙️ Key</button>
+      <button class="abtn" id="aiClose">✕ Đóng</button>
+    </div>
+    <div id="aiKeys">
+      <label>Key Groq (chính + nghe giọng nói Whisper)</label>
+      <input id="aiKeyGroq" type="password" autocapitalize="off" autocorrect="off" placeholder="gsk_...">
+      <label>Key Gemini (dự phòng)</label>
+      <input id="aiKeyGemini" type="password" autocapitalize="off" autocorrect="off" placeholder="AIza...">
+      <label>Key Tavily (tra web: giá cả, tin tức, thời tiết...)</label>
+      <input id="aiKeyTavily" type="password" autocapitalize="off" autocorrect="off" placeholder="tvly-...">
+      <div style="margin-top:9px;"><button class="abtn" id="aiSaveKeys" style="margin-left:0; width:100%; padding:11px;">💾 Lưu key vào máy này</button></div>
+    </div>
+    <div id="aiAnswer">Bấm 🎤 bên dưới để nói câu hỏi, hoặc gõ chữ rồi bấm HỎI. AI tra web khi cần tin mới rồi đọc trả lời thành tiếng.</div>
+    <div id="aiStatus">Sẵn sàng</div>
+    <div id="aiBar">
+      <button id="aiMic">🎤</button>
+      <textarea id="aiTxt" rows="2" placeholder="Nói hoặc gõ câu hỏi..."></textarea>
+      <button id="aiSend">HỎI</button>
+    </div>
   </div>
   </div>
 <script>
@@ -431,6 +482,259 @@ musicEl.addEventListener("error", function() {
   setTimeout(function() { if (musicOn) skipNext(); }, 1000);
 }, true);
 setTimeout(function() { startListLoad(false); }, 6000);
+/* ===== HOI AI — integrated into the desk calendar (Phuc spec 07/12).
+   Same recipe as TV Hoi AI: Tavily search (when fresh facts needed) ->
+   Groq gpt-oss-120b primary -> Gemini flash-lite fallback. TTS via the
+   device speechSynthesis. ASR chain: MediaRecorder+Groq Whisper (modern
+   browsers) -> SpeechRecognition -> iOS keyboard dictation (5s).
+   Keys share localStorage names with tro-ly-5s.html (same origin), and are
+   AUTO-SAVED from the input boxes whenever Hoi/Mic is pressed, so typed-but-
+   unsaved keys can no longer silently break the mic (v2 bug 07/12). ===== */
+var AI_P = "troly2_";
+var aiHist = [];
+function aiLs(k) { try { return localStorage.getItem(AI_P + k) || ""; } catch (e) { return ""; } }
+function aiSetLs(k, v) { try { localStorage.setItem(AI_P + k, v); } catch (e) {} }
+function aiTrim(s) { return (s || "").replace(/^\s+|\s+$/g, ""); }
+function aiEl(id) { return document.getElementById(id); }
+function aiStatus(t) { aiEl("aiStatus").innerHTML = t; }
+function aiShow(t, src) {
+  var a = aiEl("aiAnswer");
+  a.innerHTML = "";
+  a.appendChild(document.createTextNode(t));
+  if (src) { var s = document.createElement("span"); s.className = "src"; s.appendChild(document.createTextNode(src)); a.appendChild(s); }
+  a.scrollTop = 0;
+}
+function aiCfg() {
+  /* Pull whatever is typed in the key boxes first and persist it — this is
+     the fix for "filled the keys but nothing works". */
+  var g = aiEl("aiKeyGroq"), m = aiEl("aiKeyGemini"), t = aiEl("aiKeyTavily");
+  if (g && aiTrim(g.value)) aiSetLs("key_groq", aiTrim(g.value));
+  if (m && aiTrim(m.value)) aiSetLs("key_gemini", aiTrim(m.value));
+  if (t && aiTrim(t.value)) aiSetLs("key_tavily", aiTrim(t.value));
+  return { groq: aiLs("key_groq"), gem: aiLs("key_gemini"), tav: aiLs("key_tavily"),
+           groqModel: aiLs("model_groq") || "openai/gpt-oss-120b",
+           gemModel: aiLs("model_gemini") || "gemini-3.5-flash-lite" };
+}
+function aiFillKeys() {
+  aiEl("aiKeyGroq").value = aiLs("key_groq");
+  aiEl("aiKeyGemini").value = aiLs("key_gemini");
+  aiEl("aiKeyTavily").value = aiLs("key_tavily");
+}
+function aiSpeak(text) {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text.replace(/[#>*_`•]/g, " ").replace(/\s+/g, " "));
+    u.lang = "vi-VN";
+    var vs = window.speechSynthesis.getVoices(), i;
+    for (i = 0; i < vs.length; i++) { if (vs[i].lang && vs[i].lang.indexOf("vi") === 0) { u.voice = vs[i]; break; } }
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function aiNeedsSearch(q) {
+  var s = q.toLowerCase();
+  var keys = ["hôm nay","hom nay","bây giờ","bay gio","hiện nay","hien nay","mới nhất","moi nhat","giá","gia ","tỷ giá","ty gia","thời tiết","thoi tiet","tin tức","tin tuc","kết quả","ket qua","bóng đá","bong da","xăng","vàng","usd","đô la","chứng khoán","ai là","ai la","khi nào","khi nao","mấy giờ","bao nhiêu tiền"];
+  for (var i = 0; i < keys.length; i++) { if (s.indexOf(keys[i]) >= 0) return true; }
+  return false;
+}
+function aiTavily(q, key, done) {
+  aiStatus("🔎 Đang tra web...");
+  var xhr = new XMLHttpRequest();
+  xhr.open("POST", "https://api.tavily.com/search", true);
+  xhr.setRequestHeader("Content-Type", "application/json");
+  xhr.timeout = 20000;
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState !== 4) return;
+    var ctx = "", srcs = [];
+    if (xhr.status >= 200 && xhr.status < 300) {
+      try {
+        var j = JSON.parse(xhr.responseText), i, r;
+        if (j.answer) ctx += "Tra loi nhanh: " + j.answer + "\n";
+        if (j.results) for (i = 0; i < j.results.length && i < 5; i++) {
+          r = j.results[i];
+          ctx += "- " + r.title + ": " + (r.content || "").substring(0, 700) + "\n";
+          try { srcs.push(r.url.split("/")[2]); } catch (e) {}
+        }
+      } catch (e) {}
+    }
+    done(ctx, srcs);
+  };
+  xhr.onerror = function() { done("", []); };
+  xhr.ontimeout = function() { done("", []); };
+  xhr.send(JSON.stringify({ api_key: key, query: q, search_depth: "basic", max_results: 5, include_answer: true }));
+}
+function aiCall(url, key, model, msgs, ok, fail) {
+  var xhr = new XMLHttpRequest();
+  xhr.open("POST", url + "/chat/completions", true);
+  xhr.setRequestHeader("Content-Type", "application/json");
+  xhr.setRequestHeader("Authorization", "Bearer " + key);
+  xhr.timeout = 60000;
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState !== 4) return;
+    if (xhr.status >= 200 && xhr.status < 300) {
+      var reply = "";
+      try { reply = JSON.parse(xhr.responseText).choices[0].message.content; } catch (e) {}
+      if (reply) ok(reply); else fail("empty");
+    } else {
+      var d = "";
+      try { var ej = JSON.parse(xhr.responseText); d = (ej.error && ej.error.message) ? ej.error.message : ""; } catch (e) {}
+      fail(xhr.status + (d ? " " + d.substring(0, 130) : ""));
+    }
+  };
+  xhr.onerror = function() { fail("network"); };
+  xhr.ontimeout = function() { fail("timeout"); };
+  xhr.send(JSON.stringify({ model: model, messages: msgs }));
+}
+function aiLLM(userText, webCtx, srcs) {
+  var c = aiCfg();
+  var msgs = [{ role: "system", content: "Bạn là trợ lý giọng nói thân thiện, trả lời bằng tiếng Việt, ngắn gọn tối đa 4 câu, rõ ràng, không dùng markdown, không liệt kê dài, vì câu trả lời sẽ được đọc thành tiếng. Nếu có dữ liệu tra web đi kèm, hãy dựa vào đó và nêu con số/sự kiện cụ thể." }];
+  if (webCtx) msgs.push({ role: "system", content: "Du lieu tra web moi nhat:\n" + webCtx });
+  for (var i = 0; i < aiHist.length; i++) msgs.push(aiHist[i]);
+  msgs.push({ role: "user", content: userText });
+  var srcLine = srcs && srcs.length ? "Nguồn: " + srcs.join(", ") : "";
+  function success(label) {
+    return function(reply) {
+      aiHist.push({ role: "user", content: userText });
+      aiHist.push({ role: "assistant", content: reply });
+      while (aiHist.length > 8) aiHist.shift();
+      aiShow(reply, (label + (webCtx ? " · có tra web" : "")) + (srcLine ? " — " + srcLine : ""));
+      aiStatus("Sẵn sàng");
+      aiSpeak(reply);
+    };
+  }
+  function finalFail(why) {
+    aiShow("Không trả lời được (" + why + "). Kiểm tra lại key ở nút ⚙️ Key phía trên, rồi thử lại.", "");
+    aiStatus("Sẵn sàng");
+  }
+  aiStatus("⏳ Đang suy nghĩ...");
+  if (c.groq) {
+    aiCall("https://api.groq.com/openai/v1", c.groq, c.groqModel, msgs, success("Groq"), function(why) {
+      if (c.gem) aiCall("https://generativelanguage.googleapis.com/v1beta/openai", c.gem, c.gemModel, msgs, success("Gemini"), finalFail);
+      else finalFail("Groq: " + why);
+    });
+  } else if (c.gem) {
+    aiCall("https://generativelanguage.googleapis.com/v1beta/openai", c.gem, c.gemModel, msgs, success("Gemini"), finalFail);
+  } else {
+    aiEl("aiKeys").className = "open";
+    aiShow("Chưa có key nào được lưu. Điền ít nhất key Groq (hoặc Gemini) vào ô ⚙️ Key phía trên rồi bấm Lưu — key chỉ nằm trong máy này.", "");
+    aiStatus("⚠️ Chưa có key");
+  }
+}
+function aiAsk(q) {
+  var c = aiCfg();
+  aiShow("Bạn hỏi: " + q, "");
+  if (c.tav && aiNeedsSearch(q)) aiTavily(q, c.tav, function(ctx, srcs) { aiLLM(q, ctx, srcs); });
+  else aiLLM(q, "", []);
+}
+function aiDoSend() {
+  var t = aiTrim(aiEl("aiTxt").value);
+  if (!t) { aiStatus("Chưa có câu hỏi — nói hoặc gõ chữ trước"); return; }
+  aiEl("aiTxt").value = "";
+  aiAsk(t);
+}
+/* --- Mic chain with VISIBLE feedback at every step (v2 silent-fail fix) --- */
+var aiRecog = null, aiSrOn = false, aiMediaRec = null, aiChunks = [], aiStream = null, aiRecOn = false;
+(function aiSetupSR() {
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return;
+  aiRecog = new SR();
+  aiRecog.lang = "vi-VN";
+  aiRecog.interimResults = false;
+  aiRecog.onresult = function(ev) {
+    aiSrOn = false; aiEl("aiMic").className = ""; aiEl("aiMic").innerHTML = "🎤";
+    var t = ev.results[0][0].transcript;
+    aiStatus("Sẵn sàng");
+    if (t) { aiEl("aiTxt").value = t; aiDoSend(); }
+  };
+  aiRecog.onerror = function() { aiSrOn = false; aiEl("aiMic").className = ""; aiEl("aiMic").innerHTML = "🎤"; aiStatus("Không nghe rõ — thử lại hoặc gõ chữ"); };
+  aiRecog.onend = function() { aiSrOn = false; aiEl("aiMic").className = ""; aiEl("aiMic").innerHTML = "🎤"; };
+})();
+function aiHasRecorder() { return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia); }
+function aiWhisper(blob) {
+  var c = aiCfg();
+  aiStatus("⏳ Đang chuyển giọng nói thành chữ (Whisper)...");
+  var fd = new FormData();
+  fd.append("file", blob, "audio.webm");
+  fd.append("model", "whisper-large-v3-turbo");
+  fd.append("language", "vi");
+  var xhr = new XMLHttpRequest();
+  xhr.open("POST", "https://api.groq.com/openai/v1/audio/transcriptions", true);
+  xhr.setRequestHeader("Authorization", "Bearer " + c.groq);
+  xhr.timeout = 60000;
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState !== 4) return;
+    if (xhr.status >= 200 && xhr.status < 300) {
+      var t = "";
+      try { t = JSON.parse(xhr.responseText).text || ""; } catch (e) {}
+      if (t) { aiEl("aiTxt").value = t; aiStatus("Sẵn sàng"); aiDoSend(); }
+      else aiStatus("Không nghe rõ — nói lại thử");
+    } else aiStatus("Whisper lỗi " + xhr.status + " — kiểm tra key Groq");
+  };
+  xhr.onerror = function() { aiStatus("Whisper lỗi mạng — thử lại hoặc gõ chữ"); };
+  xhr.send(fd);
+}
+function aiStartRec() {
+  aiStatus("🎤 Đang xin quyền micro...");
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function(stream) {
+    aiStream = stream; aiChunks = [];
+    aiMediaRec = new MediaRecorder(stream);
+    aiMediaRec.ondataavailable = function(e) { if (e.data && e.data.size > 0) aiChunks.push(e.data); };
+    aiMediaRec.onstop = function() {
+      try { var tr = aiStream.getTracks(); for (var i = 0; i < tr.length; i++) tr[i].stop(); } catch (e) {}
+      aiRecOn = false; aiEl("aiMic").className = ""; aiEl("aiMic").innerHTML = "🎤";
+      aiWhisper(new Blob(aiChunks, { type: aiMediaRec.mimeType || "audio/webm" }));
+    };
+    aiMediaRec.start();
+    aiRecOn = true; aiEl("aiMic").className = "rec"; aiEl("aiMic").innerHTML = "⏺";
+    aiStatus("🎤 Đang nghe... nói xong bấm ⏺ lần nữa để gửi");
+  }, function() {
+    aiStatus("❌ Trình duyệt chặn micro — mở trang bằng Safari/Chrome thật (không mở trong app khác), cho phép Micro rồi thử lại");
+    aiShow("Micro chưa được cấp quyền. Lưu ý: mở link này TRONG ứng dụng Muse/Zalo/Facebook thì micro thường bị khóa — hãy mở bằng Safari (iPhone) hoặc Chrome/Cromite (Android), hoặc trang đã Thêm vào màn hình chính.", "");
+  });
+}
+aiEl("aiMic").addEventListener("click", function() {
+  var c = aiCfg(); /* auto-saves typed keys first */
+  if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  if (aiRecOn && aiMediaRec) { try { aiMediaRec.stop(); } catch (e) {} return; }
+  if (!c.groq && !c.gem) {
+    aiEl("aiKeys").className = "open";
+    aiStatus("⚠️ Chưa có key — điền key phía trên trước");
+    aiShow("Chưa có key nào. Điền key Groq/Gemini/Tavily vào phần ⚙️ Key phía trên rồi bấm Lưu key — xong mới bấm micro được.", "");
+    return;
+  }
+  if (aiHasRecorder() && c.groq) { aiStartRec(); return; }
+  if (aiRecog) {
+    if (aiSrOn) { try { aiRecog.stop(); } catch (e) {} return; }
+    try { aiRecog.start(); aiSrOn = true; aiEl("aiMic").className = "rec"; aiEl("aiMic").innerHTML = "⏺"; aiStatus("🎤 Đang nghe... nói đi"); } catch (e) {}
+    return;
+  }
+  aiEl("aiTxt").focus();
+  aiStatus("Máy này không ghi âm được trong web — bấm nút micro 🎤 trên bàn phím để nói");
+  aiShow("Máy này (iOS cũ) không ghi âm trực tiếp trong trang web được. Cách dùng: chạm vào ô nhập chữ → bàn phím hiện lên → bấm nút micro 🎤 trên bàn phím → nói → chữ tự điền vào ô → bấm HỎI.", "");
+});
+aiEl("aiSend").addEventListener("click", aiDoSend);
+aiEl("aiTxt").addEventListener("keydown", function(e) { if (e.keyCode === 13 && !e.shiftKey) { e.preventDefault(); aiDoSend(); } });
+aiEl("aiGear").addEventListener("click", function() {
+  var k = aiEl("aiKeys");
+  k.className = (k.className === "open") ? "" : "open";
+  if (k.className === "open") aiFillKeys();
+});
+aiEl("aiSaveKeys").addEventListener("click", function() {
+  aiCfg();
+  aiStatus("✅ Đã lưu key vào máy này");
+});
+function aiOpenPanel() {
+  aiEl("aiPanel").className = "open";
+  if (musicOn) { musicEl.pause(); musicOn = false; setBtn(); renderMq(); }
+  if (!aiLs("key_groq") && !aiLs("key_gemini")) { aiEl("aiKeys").className = "open"; aiFillKeys(); }
+}
+aiEl("btnAI").addEventListener("click", aiOpenPanel);
+aiEl("aiClose").addEventListener("click", function() {
+  aiEl("aiPanel").className = "";
+  if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  if (aiRecOn && aiMediaRec) { try { aiMediaRec.stop(); } catch (e) {} }
+});
+if (location.hash === "#ai") setTimeout(aiOpenPanel, 300);
 /* ===== Responsive fit v3.1: stage fills the WHOLE screen (no black bars).
    Scale is driven by one axis (portrait: width / landscape: height) and the
    stage grows along the other axis — the flexible areas (yellow panel share
