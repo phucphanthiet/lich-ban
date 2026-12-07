@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Trợ lý giọng nói 5s</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: "Be Vietnam Pro", -apple-system, "Helvetica Neue", Arial, sans-serif;
+    background: #101736; color: #fff; overflow: hidden;
+  }
+  #app { display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column; height: 100%; }
+
+  #topbar {
+    -webkit-flex: 0 0 auto; flex: 0 0 auto;
+    display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+    background: #2B3391; padding: 8px 10px;
+  }
+  #topbar .title { font-size: 22px; font-weight: 800; -webkit-flex: 1; flex: 1; }
+  #topbar .title span { color: #F5821F; }
+  .tbtn {
+    background: #0096DC; color: #fff; border: none; border-radius: 10px;
+    font-size: 17px; font-weight: 700; padding: 9px 14px; margin-left: 8px; cursor: pointer;
+  }
+  .tbtn.on { background: #F5821F; }
+
+  #settings { display: none; background: #1b2450; padding: 10px; -webkit-flex: 0 1 auto; flex: 0 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  #settings.open { display: block; }
+  #settings label { display: block; font-size: 16px; font-weight: 700; margin: 8px 0 4px; color: #ffd9ae; }
+  #settings input {
+    width: 100%; font-size: 17px; padding: 10px; border-radius: 8px; border: 2px solid #0096DC;
+    background: #fff; color: #111;
+  }
+  #settings .row { display: -webkit-flex; display: flex; margin-top: 10px; }
+  #settings .row .tbtn { -webkit-flex: 1; flex: 1; margin-left: 0; }
+  #settings .row .tbtn + .tbtn { margin-left: 8px; }
+  #testResult { font-size: 16px; margin-top: 8px; min-height: 20px; }
+  #settings .note { font-size: 14px; color: #bcd3ff; margin-top: 8px; line-height: 1.45; }
+
+  #chat { -webkit-flex: 1; flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px; }
+  .msg { max-width: 88%; border-radius: 14px; padding: 10px 13px; margin-bottom: 10px; font-size: 20px; line-height: 1.4; word-wrap: break-word; white-space: pre-wrap; }
+  .msg.user { background: #0096DC; margin-left: auto; border-bottom-right-radius: 4px; }
+  .msg.bot { background: #232c5c; margin-right: auto; border-bottom-left-radius: 4px; }
+  .msg.err { background: #7a1f1f; margin-right: auto; }
+  .msg .who { display: block; font-size: 13px; font-weight: 700; opacity: .75; margin-bottom: 3px; }
+
+  #status { -webkit-flex: 0 0 auto; flex: 0 0 auto; text-align: center; font-size: 16px; color: #ffd9ae; min-height: 22px; padding: 2px 8px; }
+
+  #inputbar {
+    -webkit-flex: 0 0 auto; flex: 0 0 auto;
+    display: -webkit-flex; display: flex; -webkit-align-items: stretch; align-items: stretch;
+    padding: 8px; background: #1b2450;
+  }
+  #micBtn {
+    -webkit-flex: 0 0 74px; flex: 0 0 74px; border: none; border-radius: 12px; cursor: pointer;
+    background: #F5821F; color: #fff; font-size: 30px;
+  }
+  #micBtn.rec { background: #d61f2c; }
+  #txt {
+    -webkit-flex: 1; flex: 1; margin: 0 8px; font-size: 20px; padding: 10px;
+    border-radius: 12px; border: 2px solid #0096DC; background: #fff; color: #111;
+    resize: none; height: 58px; font-family: inherit;
+  }
+  #sendBtn {
+    -webkit-flex: 0 0 74px; flex: 0 0 74px; border: none; border-radius: 12px; cursor: pointer;
+    background: #0096DC; color: #fff; font-size: 19px; font-weight: 800;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="title">Trợ lý <span>5s</span></div>
+    <button class="tbtn on" id="speakToggle">🔊 Đọc: BẬT</button>
+    <button class="tbtn" id="gearBtn">⚙️ Cài đặt</button>
+  </div>
+
+  <div id="settings">
+    <label>Địa chỉ FreeLLMAPI (IP máy tính ở nhà)</label>
+    <input id="epInput" type="text" autocapitalize="off" autocorrect="off" placeholder="http://192.168.1.100:3001/v1">
+    <label>Key chung của FreeLLMAPI (chỉ lưu trên máy này)</label>
+    <input id="keyInput" type="password" autocapitalize="off" autocorrect="off" placeholder="freellmapi-...">
+    <label>Model / profile</label>
+    <input id="modelInput" type="text" autocapitalize="off" autocorrect="off" placeholder="auto">
+    <div class="row">
+      <button class="tbtn" id="saveBtn">💾 Lưu</button>
+      <button class="tbtn" id="testBtn">✔️ Thử kết nối</button>
+    </div>
+    <div id="testResult"></div>
+    <div class="note">Điều kiện: máy tính ở nhà đang bật + FreeLLMAPI đang chạy, iPhone cùng WiFi với máy tính. Key chỉ lưu trong máy này, không có trong mã trang.</div>
+  </div>
+
+  <div id="chat"></div>
+  <div id="status">Sẵn sàng</div>
+
+  <div id="inputbar">
+    <button id="micBtn">🎤</button>
+    <textarea id="txt" rows="2" placeholder="Nói hoặc gõ câu hỏi..."></textarea>
+    <button id="sendBtn">GỬI</button>
+  </div>
+</div>
+
+<script>
+var LS_EP = "troly5s_endpoint", LS_KEY = "troly5s_key", LS_MODEL = "troly5s_model", LS_SPEAK = "troly5s_speak";
+var history = []; // {role, content}
+var speakOn = true;
+var recog = null, recording = false;
+
+function $(id) { return document.getElementById(id); }
+function getEP() { var v = localStorage.getItem(LS_EP); return v ? v.replace(/\/+$/, "") : ""; }
+function getKey() { return localStorage.getItem(LS_KEY) || ""; }
+function getModel() { return localStorage.getItem(LS_MODEL) || "auto"; }
+function setStatus(t) { $("status").innerHTML = t; }
+
+function addMsg(cls, who, text) {
+  var d = document.createElement("div");
+  d.className = "msg " + cls;
+  var w = document.createElement("span"); w.className = "who"; w.innerHTML = who;
+  d.appendChild(w);
+  d.appendChild(document.createTextNode(text));
+  $("chat").appendChild(d);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  return d;
+}
+
+function cleanForSpeech(t) {
+  return t.replace(/[#>*_`\-•]/g, " ").replace(/\s+/g, " ");
+}
+function speak(text) {
+  if (!speakOn) return;
+  if (!("speechSynthesis" in window)) { return; }
+  try {
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(cleanForSpeech(text));
+    u.lang = "vi-VN";
+    var vs = window.speechSynthesis.getVoices(), i;
+    for (i = 0; i < vs.length; i++) { if (vs[i].lang && vs[i].lang.indexOf("vi") === 0) { u.voice = vs[i]; break; } }
+    u.rate = 1.0;
+    window.speechSynthesis.speak(u);
+  } catch (e) {}
+}
+if ("speechSynthesis" in window) { window.speechSynthesis.getVoices(); }
+
+function sendChat(userText) {
+  var ep = getEP(), key = getKey();
+  if (!ep) { addMsg("err", "LỖI", "Chưa có địa chỉ FreeLLMAPI. Bấm ⚙️ Cài đặt, điền IP máy tính ở nhà rồi Lưu."); $("settings").className = "open"; return; }
+  if (!key) { addMsg("err", "LỖI", "Chưa có key FreeLLMAPI. Bấm ⚙️ Cài đặt, dán key chung rồi Lưu."); $("settings").className = "open"; return; }
+
+  addMsg("user", "BẠN", userText);
+  history.push({ role: "user", content: userText });
+  while (history.length > 8) { history.shift(); }
+  setStatus("⏳ Đang hỏi FreeLLMAPI...");
+
+  var msgs = [{ role: "system", content: "Bạn là trợ lý giọng nói thân thiện, trả lời bằng tiếng Việt, ngắn gọn tối đa 3 câu, rõ ràng, không dùng markdown, không liệt kê dài, vì câu trả lời sẽ được đọc thành tiếng." }];
+  var i; for (i = 0; i < history.length; i++) { msgs.push(history[i]); }
+
+  var xhr = new XMLHttpRequest();
+  xhr.open("POST", ep + "/chat/completions", true);
+  xhr.setRequestHeader("Content-Type", "application/json");
+  xhr.setRequestHeader("Authorization", "Bearer " + key);
+  xhr.timeout = 60000;
+  xhr.onreadystatechange = function () {
+    if (xhr.readyState !== 4) return;
+    if (xhr.status >= 200 && xhr.status < 300) {
+      var reply = "";
+      try {
+        var j = JSON.parse(xhr.responseText);
+        reply = j.choices[0].message.content;
+      } catch (e) { reply = ""; }
+      if (!reply) { addMsg("err", "LỖI", "FreeLLMAPI trả về nhưng không đọc được nội dung."); setStatus("Sẵn sàng"); return; }
+      history.push({ role: "assistant", content: reply });
+      addMsg("bot", "TRỢ LÝ", reply);
+      setStatus("Sẵn sàng");
+      speak(reply);
+    } else {
+      var detail = "";
+      try { var ej = JSON.parse(xhr.responseText); detail = (ej.error && ej.error.message) ? ej.error.message : xhr.responseText.substring(0, 160); } catch (e) { detail = xhr.responseText ? xhr.responseText.substring(0, 160) : ""; }
+      addMsg("err", "LỖI " + xhr.status, "Không gọi được FreeLLMAPI. Kiểm tra: máy tính đang bật + FreeLLMAPI đang chạy, iPhone cùng WiFi, đúng IP/key/model." + (detail ? " Chi tiết: " + detail : ""));
+      setStatus("Sẵn sàng");
+    }
+  };
+  xhr.onerror = function () {
+    addMsg("err", "LỖI MẠNG", "Không nối được tới " + ep + " — thường do sai IP, khác WiFi, máy tính tắt, hoặc Windows Firewall chặn cổng 3001 (chọn Private + Allow).");
+    setStatus("Sẵn sàng");
+  };
+  xhr.ontimeout = function () { addMsg("err", "LỖI", "Quá 60 giây không trả lời — model đang bận hoặc đường truyền chậm, thử lại."); setStatus("Sẵn sàng"); };
+  xhr.send(JSON.stringify({ model: getModel(), messages: msgs }));
+}
+
+function doSend() {
+  var t = $("txt").value.replace(/^\s+|\s+$/g, "");
+  if (!t) return;
+  $("txt").value = "";
+  sendChat(t);
+}
+
+/* ---- Mic: SpeechRecognition neu co, khong thi dung mic tren ban phim iOS ---- */
+function setupMic() {
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return false;
+  recog = new SR();
+  recog.lang = "vi-VN";
+  recog.interimResults = false;
+  recog.onresult = function (ev) {
+    var t = ev.results[0][0].transcript;
+    $("txt").value = t;
+    recording = false; $("micBtn").className = ""; $("micBtn").innerHTML = "🎤";
+    setStatus("Sẵn sàng");
+    if (t) { doSend(); }
+  };
+  recog.onerror = function () { recording = false; $("micBtn").className = ""; $("micBtn").innerHTML = "🎤"; setStatus("Không nghe rõ — thử lại, hoặc gõ chữ"); };
+  recog.onend = function () { recording = false; $("micBtn").className = ""; $("micBtn").innerHTML = "🎤"; };
+  return true;
+}
+var hasSR = setupMic();
+
+$("micBtn").onclick = function () {
+  if (hasSR && recog) {
+    if (recording) { try { recog.stop(); } catch (e) {} return; }
+    try {
+      if ("speechSynthesis" in window) { window.speechSynthesis.cancel(); }
+      recog.start(); recording = true; $("micBtn").className = "rec"; $("micBtn").innerHTML = "⏺";
+      setStatus("🎤 Đang nghe... nói đi");
+    } catch (e) {}
+  } else {
+    $("txt").focus();
+    setStatus("Máy này không có nhận giọng nói trong trang web — bấm nút mic 🎤 trên bàn phím iPhone để nói, chữ sẽ tự điền vào ô");
+  }
+};
+
+$("sendBtn").onclick = doSend;
+$("txt").onkeydown = function (e) { if (e.keyCode === 13 && !e.shiftKey) { e.preventDefault(); doSend(); } };
+
+$("speakToggle").onclick = function () {
+  speakOn = !speakOn;
+  localStorage.setItem(LS_SPEAK, speakOn ? "1" : "0");
+  this.innerHTML = speakOn ? "🔊 Đọc: BẬT" : "🔇 Đọc: TẮT";
+  this.className = speakOn ? "tbtn on" : "tbtn";
+  if (!speakOn && "speechSynthesis" in window) { window.speechSynthesis.cancel(); }
+};
+$("gearBtn").onclick = function () {
+  var s = $("settings");
+  s.className = (s.className === "open") ? "" : "open";
+};
+$("saveBtn").onclick = function () {
+  localStorage.setItem(LS_EP, $("epInput").value.replace(/^\s+|\s+$/g, ""));
+  localStorage.setItem(LS_KEY, $("keyInput").value.replace(/^\s+|\s+$/g, ""));
+  localStorage.setItem(LS_MODEL, $("modelInput").value.replace(/^\s+|\s+$/g, "") || "auto");
+  $("testResult").innerHTML = "✅ Đã lưu trên máy này.";
+};
+$("testBtn").onclick = function () {
+  var ep = $("epInput").value.replace(/^\s+|\s+$/g, "").replace(/\/+$/, ""), key = $("keyInput").value.replace(/^\s+|\s+$/g, "");
+  if (!ep) { $("testResult").innerHTML = "⚠️ Chưa điền địa chỉ."; return; }
+  $("testResult").innerHTML = "⏳ Đang thử nối tới " + ep + " ...";
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", ep + "/models", true);
+  if (key) { xhr.setRequestHeader("Authorization", "Bearer " + key); }
+  xhr.timeout = 15000;
+  xhr.onreadystatechange = function () {
+    if (xhr.readyState !== 4) return;
+    if (xhr.status >= 200 && xhr.status < 300) { $("testResult").innerHTML = "✅ Nối được FreeLLMAPI rồi! Bấm Lưu là dùng."; }
+    else if (xhr.status === 401) { $("testResult").innerHTML = "⚠️ Nối được máy nhưng key sai/thiếu (401) — kiểm tra lại key chung."; }
+    else { $("testResult").innerHTML = "⚠️ Máy trả mã " + xhr.status + " — kiểm tra lại địa chỉ."; }
+  };
+  xhr.onerror = function () { $("testResult").innerHTML = "❌ Không nối được — kiểm tra IP, WiFi chung, FreeLLMAPI đang chạy, Firewall cổng 3001."; };
+  xhr.ontimeout = function () { $("testResult").innerHTML = "❌ Quá lâu không trả lời — kiểm tra lại IP/WiFi."; };
+  xhr.send();
+};
+
+/* ---- Khoi tao ---- */
+(function init() {
+  $("epInput").value = getEP();
+  $("keyInput").value = getKey();
+  $("modelInput").value = localStorage.getItem(LS_MODEL) || "";
+  speakOn = localStorage.getItem(LS_SPEAK) !== "0";
+  $("speakToggle").innerHTML = speakOn ? "🔊 Đọc: BẬT" : "🔇 Đọc: TẮT";
+  $("speakToggle").className = speakOn ? "tbtn on" : "tbtn";
+  addMsg("bot", "TRỢ LÝ", "Chào Phúc! Bấm 🎤 để nói (hoặc gõ chữ rồi GỬI), mình hỏi FreeLLMAPI ở máy tính nhà rồi đọc trả lời thành tiếng. Lần đầu dùng thì bấm ⚙️ Cài đặt điền IP + key trước nhé.");
+  if (!getEP()) { $("settings").className = "open"; }
+})();
+</script>
+</body>
+</html>
