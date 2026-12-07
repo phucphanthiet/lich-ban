@@ -120,6 +120,7 @@
     <div id="aiHead">
       <div id="aiTitle">🤖 Hỏi <span>AI</span></div>
       <button class="abtn" id="aiGear">⚙️ Key</button>
+      <button class="abtn" id="aiSpeakBtn">🔊 Đọc lại</button>
       <button class="abtn" id="aiClose">✕ Đóng</button>
     </div>
     <div id="aiKeys">
@@ -520,16 +521,41 @@ function aiFillKeys() {
   aiEl("aiKeyGemini").value = aiLs("key_gemini");
   aiEl("aiKeyTavily").value = aiLs("key_tavily");
 }
+var aiLastAnswer = "";
+function aiPickVoice(u) {
+  var vs = window.speechSynthesis.getVoices(), i;
+  for (i = 0; i < vs.length; i++) { if (vs[i].lang && vs[i].lang.indexOf("vi") === 0) { u.voice = vs[i]; return; } }
+}
 function aiSpeak(text) {
-  if (!("speechSynthesis" in window)) return;
+  if (!("speechSynthesis" in window)) { aiStatus("❌ Trình duyệt này không có giọng đọc — mở bằng Safari/Chrome thật hoặc icon ngoài màn hình chính"); return; }
   try {
     window.speechSynthesis.cancel();
+    window.speechSynthesis.resume();
     var u = new SpeechSynthesisUtterance(text.replace(/[#>*_`•]/g, " ").replace(/\s+/g, " "));
     u.lang = "vi-VN";
-    var vs = window.speechSynthesis.getVoices(), i;
-    for (i = 0; i < vs.length; i++) { if (vs[i].lang && vs[i].lang.indexOf("vi") === 0) { u.voice = vs[i]; break; } }
+    aiPickVoice(u);
+    u.onstart = function() { aiStatus("🔊 Đang đọc..."); };
+    u.onend = function() { aiStatus("Sẵn sàng"); };
+    u.onerror = function() { aiStatus("❌ Giọng đọc bị chặn — bấm nút 🔊 Đọc lại phía trên để đọc bằng tay"); };
+    window.speechSynthesis.speak(u);
+    /* iOS quirk: utterance queued from a network callback sometimes never
+       starts; a resume nudge after a tick fixes most cases. */
+    setTimeout(function() { try { window.speechSynthesis.resume(); } catch (e) {} }, 250);
+  } catch (e) { aiStatus("❌ Không đọc được — bấm 🔊 Đọc lại thử"); }
+}
+/* iOS only unlocks speech after an utterance spoken inside a real tap.
+   Prime it (muted) on every Mic/Hoi tap so the later network-callback
+   utterance is allowed to play. */
+function aiPrimeTTS() {
+  if (!("speechSynthesis" in window)) return;
+  try {
+    var u = new SpeechSynthesisUtterance("sẵn sàng");
+    u.volume = 0; u.lang = "vi-VN"; aiPickVoice(u);
     window.speechSynthesis.speak(u);
   } catch (e) {}
+}
+if ("speechSynthesis" in window && window.speechSynthesis.onvoiceschanged !== undefined) {
+  window.speechSynthesis.onvoiceschanged = function() { try { window.speechSynthesis.getVoices(); } catch (e) {} };
 }
 function aiNeedsSearch(q) {
   var s = q.toLowerCase();
@@ -597,6 +623,7 @@ function aiLLM(userText, webCtx, srcs) {
       aiHist.push({ role: "user", content: userText });
       aiHist.push({ role: "assistant", content: reply });
       while (aiHist.length > 8) aiHist.shift();
+      aiLastAnswer = reply;
       aiShow(reply, (label + (webCtx ? " · có tra web" : "")) + (srcLine ? " — " + srcLine : ""));
       aiStatus("Sẵn sàng");
       aiSpeak(reply);
@@ -653,10 +680,19 @@ function aiHasRecorder() { return !!(window.MediaRecorder && navigator.mediaDevi
 function aiWhisper(blob) {
   var c = aiCfg();
   aiStatus("⏳ Đang chuyển giọng nói thành chữ (Whisper)...");
+  /* iOS Safari records audio/mp4 — the filename extension MUST match the
+     real container, a .webm name on mp4 data garbles the transcription. */
+  var ext = "webm", bt = blob.type || "";
+  if (bt.indexOf("mp4") >= 0) ext = "m4a";
+  else if (bt.indexOf("mpeg") >= 0) ext = "mp3";
+  else if (bt.indexOf("wav") >= 0) ext = "wav";
+  else if (bt.indexOf("ogg") >= 0) ext = "ogg";
   var fd = new FormData();
-  fd.append("file", blob, "audio.webm");
+  fd.append("file", blob, "audio." + ext);
   fd.append("model", "whisper-large-v3-turbo");
   fd.append("language", "vi");
+  fd.append("prompt", "Câu hỏi bằng tiếng Việt: thời tiết, giá cả, tin tức, lịch học, Phan Thiết, Mũi Né.");
+  fd.append("temperature", "0");
   var xhr = new XMLHttpRequest();
   xhr.open("POST", "https://api.groq.com/openai/v1/audio/transcriptions", true);
   xhr.setRequestHeader("Authorization", "Bearer " + c.groq);
@@ -666,7 +702,7 @@ function aiWhisper(blob) {
     if (xhr.status >= 200 && xhr.status < 300) {
       var t = "";
       try { t = JSON.parse(xhr.responseText).text || ""; } catch (e) {}
-      if (t) { aiEl("aiTxt").value = t; aiStatus("Sẵn sàng"); aiDoSend(); }
+      if (t) { aiEl("aiTxt").value = t; aiShow("🎤 Nghe được: “" + t + "”", ""); aiStatus("Sẵn sàng"); aiDoSend(); }
       else aiStatus("Không nghe rõ — nói lại thử");
     } else aiStatus("Whisper lỗi " + xhr.status + " — kiểm tra key Groq");
   };
@@ -694,7 +730,7 @@ function aiStartRec() {
 }
 aiEl("aiMic").addEventListener("click", function() {
   var c = aiCfg(); /* auto-saves typed keys first */
-  if ("speechSynthesis" in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+  aiPrimeTTS();
   if (aiRecOn && aiMediaRec) { try { aiMediaRec.stop(); } catch (e) {} return; }
   if (!c.groq && !c.gem) {
     aiEl("aiKeys").className = "open";
@@ -712,7 +748,11 @@ aiEl("aiMic").addEventListener("click", function() {
   aiStatus("Máy này không ghi âm được trong web — bấm nút micro 🎤 trên bàn phím để nói");
   aiShow("Máy này (iOS cũ) không ghi âm trực tiếp trong trang web được. Cách dùng: chạm vào ô nhập chữ → bàn phím hiện lên → bấm nút micro 🎤 trên bàn phím → nói → chữ tự điền vào ô → bấm HỎI.", "");
 });
-aiEl("aiSend").addEventListener("click", aiDoSend);
+aiEl("aiSend").addEventListener("click", function() { aiPrimeTTS(); aiDoSend(); });
+aiEl("aiSpeakBtn").addEventListener("click", function() {
+  if (aiLastAnswer) { aiSpeak(aiLastAnswer); }
+  else aiStatus("Chưa có câu trả lời nào để đọc — hỏi 1 câu trước");
+});
 aiEl("aiTxt").addEventListener("keydown", function(e) { if (e.keyCode === 13 && !e.shiftKey) { e.preventDefault(); aiDoSend(); } });
 aiEl("aiGear").addEventListener("click", function() {
   var k = aiEl("aiKeys");
